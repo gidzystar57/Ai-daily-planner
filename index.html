@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B132B" id="meta-theme-color">
+  <meta name="description" content="Mobile-first, offline-capable AI Daily Planner PWA with Top 3 Priorities, 24-hour blocks, voice capture, and Gemini Interactions API proposals.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Daily Planner">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self';">
+  <title>AI Daily Planner</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+        </span>
+        <div>
+          <h1 class="brand-title">Daily Planner</h1>
+          <span class="brand-subtitle" id="header-mode-subtitle">Offline-ready</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Switch to light mode" title="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-open-settings" aria-label="Open settings" title="Settings &amp; Backup">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <div class="planner-sidebar">
+        <!-- Day Switcher -->
+        <section class="panel date-panel" aria-label="Date navigation">
+          <div class="segmented" role="tablist" aria-label="Select day">
+            <button type="button" class="seg-btn" role="tab" data-day-offset="-1" aria-selected="false">Yesterday</button>
+            <button type="button" class="seg-btn is-active" role="tab" data-day-offset="0" aria-selected="true">Today</button>
+            <button type="button" class="seg-btn" role="tab" data-day-offset="1" aria-selected="false">Tomorrow</button>
+          </div>
+          <div class="date-meta-row">
+            <div>
+              <p class="active-date-label" id="active-date-label">Loading...</p>
+              <p class="active-date-key" id="active-date-key"></p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-carry-over" title="Move yesterday's unfinished items to today without duplicates">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                <path d="M3 3v5h5"/>
+              </svg>
+              <span>Carry over unfinished</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Daily Progress -->
+        <section class="panel progress-panel" aria-label="Daily progress">
+          <div class="section-header">
+            <h2 class="section-title">Progress</h2>
+            <span class="progress-stats" id="progress-stats">0 / 0 · 0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap" aria-label="Completed items for selected day">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </section>
+
+        <!-- Top 3 Priorities -->
+        <section class="panel priorities-panel" aria-label="Top 3 priorities">
+          <div class="section-header">
+            <h2 class="section-title">Top 3 Priorities</h2>
+            <span class="count-pill" id="priorities-count">0 / 3</span>
+          </div>
+          <ul class="priorities-list" id="priorities-list"></ul>
+          <form class="priority-add-form" id="priority-add-form" autocomplete="off">
+            <input type="text" class="text-input" id="priority-input" maxlength="120" placeholder="Add a priority..." aria-label="New priority">
+            <button type="submit" class="btn btn-primary btn-sm" id="priority-add-btn">Add</button>
+          </form>
+        </section>
+
+        <!-- Voice & AI Planner Composer -->
+        <section class="panel ai-panel" aria-label="Voice and AI planner">
+          <div class="section-header">
+            <h2 class="section-title">AI Planner</h2>
+            <span class="mode-badge mode-badge--demo" id="ai-mode-badge">DEMO MODE</span>
+          </div>
+          <p class="panel-hint" id="ai-mode-hint">No API key saved. Using sample Demo Mode output.</p>
+          <textarea
+            id="ai-prompt-input"
+            class="textarea-input"
+            rows="3"
+            maxlength="2000"
+            placeholder="Describe your goals or dictate tasks (e.g. Finish design doc, 45m TypeScript study, gym at 6 PM)..."
+            aria-label="Voice transcript or planning notes"
+          ></textarea>
+          <div class="ai-actions">
+            <button type="button" class="btn btn-secondary" id="btn-mic" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="23"/>
+                <line x1="8" y1="23" x2="16" y2="23"/>
+              </svg>
+              <span id="btn-mic-label">Speak</span>
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-generate-plan">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+              </svg>
+              <span id="btn-generate-label">Generate plan</span>
+            </button>
+          </div>
+          <p class="status-line" id="voice-status" role="status" aria-live="polite" hidden></p>
+          <p class="status-line status-line--error" id="ai-error" role="alert" hidden></p>
+        </section>
+
+        <!-- AI Pending Proposal (nothing saved until approved) -->
+        <section class="panel proposal-panel" id="proposal-panel" aria-label="AI Pending Proposal" hidden>
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">AI Pending Proposal</h2>
+              <p class="proposal-sub" id="proposal-target-label"></p>
+            </div>
+            <span class="mode-badge mode-badge--demo" id="proposal-mode-badge">DEMO MODE</span>
+          </div>
+          <p class="proposal-notice">Nothing is saved to your schedule until you click Approve &amp; Schedule.</p>
+
+          <div class="proposal-block">
+            <h3 class="proposal-heading">Proposed Top 3 Priorities</h3>
+            <div id="proposal-priorities-list" class="proposal-priorities"></div>
+            <div id="proposal-priority-conflict" class="clash-box" hidden></div>
+          </div>
+
+          <div class="proposal-block">
+            <h3 class="proposal-heading">Proposed Tasks</h3>
+            <div id="proposal-tasks-list" class="proposal-tasks"></div>
+          </div>
+
+          <div class="proposal-modify">
+            <label class="field-label" for="proposal-modify-input">Modify / Regenerate instruction</label>
+            <div class="modify-row">
+              <input type="text" class="text-input" id="proposal-modify-input" maxlength="500" placeholder="e.g. Move deep work earlier, keep evening free...">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-modify-proposal">Regenerate</button>
+            </div>
+          </div>
+
+          <div class="proposal-footer">
+            <button type="button" class="btn btn-success" id="btn-approve-proposal">Approve &amp; Schedule</button>
+            <button type="button" class="btn btn-ghost" id="btn-discard-proposal">Discard</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- 24-Hour Schedule -->
+      <section class="panel schedule-panel" aria-label="Hourly schedule 12 AM to 11:59 PM">
+        <div class="section-header schedule-header">
+          <div>
+            <h2 class="section-title">Schedule</h2>
+            <p class="panel-hint">12 AM – 11:59 PM · Tap + on any hour to add a task</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-jump-now">Jump to Now</button>
+        </div>
+        <div class="category-legend" aria-label="Categories">
+          <span class="cat-chip cat-work">Work</span>
+          <span class="cat-chip cat-learning">Learning</span>
+          <span class="cat-chip cat-creative">Creative</span>
+          <span class="cat-chip cat-personal">Personal</span>
+        </div>
+        <div class="hours-list" id="hours-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit Task Modal -->
+  <dialog class="modal" id="task-dialog" aria-labelledby="task-dialog-title">
+    <form class="modal-card" id="task-form" method="dialog" novalidate>
+      <div class="modal-header">
+        <h2 id="task-dialog-title">Add Task</h2>
+        <button type="button" class="icon-btn icon-btn--sm" id="btn-close-task-dialog" aria-label="Close task dialog">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="task-title-input">Title</label>
+        <input type="text" class="text-input" id="task-title-input" maxlength="140" placeholder="What are you working on?" required>
+      </div>
+
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label" for="task-start-input">Start time</label>
+          <input type="time" class="text-input" id="task-start-input" required>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="task-duration-input">Duration (min)</label>
+          <input type="number" class="text-input" id="task-duration-input" min="15" max="720" step="5" value="60" required>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="task-category-input">Category</label>
+        <select class="text-input" id="task-category-input">
+          <option value="Work">Work</option>
+          <option value="Learning">Learning</option>
+          <option value="Creative">Creative</option>
+          <option value="Personal">Personal</option>
+        </select>
+      </div>
+
+      <label class="checkbox-row" id="task-done-row">
+        <input type="checkbox" id="task-done-input">
+        <span>Mark as completed</span>
+      </label>
+
+      <p class="status-line status-line--error" id="task-form-error" role="alert" hidden></p>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger btn-sm" id="btn-delete-task" hidden>Delete</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-task">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-task">Save Task</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings & Backup Modal -->
+  <dialog class="modal" id="settings-dialog" aria-labelledby="settings-dialog-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settings-dialog-title">Settings &amp; Backup</h2>
+        <button type="button" class="icon-btn icon-btn--sm" id="btn-close-settings-dialog" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-heading">Gemini API Key</h3>
+        <p class="panel-hint">Stored only in this browser's localStorage. Never hardcoded, logged, or included in JSON backups.</p>
+        <div class="key-input-row">
+          <input type="password" class="text-input" id="settings-api-key" placeholder="Paste Gemini API key..." autocomplete="off" spellcheck="false">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-key-vis">Show</button>
+        </div>
+        <div class="settings-btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-save-key">Save key</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-remove-key">Remove key</button>
+        </div>
+        <p class="status-line" id="settings-key-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-heading">Model</h3>
+        <div class="modify-row">
+          <input type="text" class="text-input" id="settings-model" placeholder="gemini-3.8-flash" autocomplete="off" spellcheck="false" aria-label="Gemini model name">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-save-model">Save</button>
+        </div>
+        <div class="settings-btn-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-model">Reset to gemini-3.8-flash</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-heading">Appearance</h3>
+        <div class="segmented" role="group" aria-label="Theme selection">
+          <button type="button" class="seg-btn" id="btn-theme-dark" data-theme-choice="dark">Dark Slate</button>
+          <button type="button" class="seg-btn" id="btn-theme-light" data-theme-choice="light">Light</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-heading">Data &amp; Backup (JSON)</h3>
+        <p class="panel-hint">Exports all planner dates, priorities, tasks, theme, and model name. Your API key is excluded.</p>
+        <div class="settings-btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Export JSON</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-import-json">Import JSON</button>
+          <input type="file" id="import-file-input" accept="application/json,.json" hidden>
+        </div>
+        <p class="status-line" id="settings-backup-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="settings-section settings-section--last">
+        <h3 class="settings-heading">App &amp; Offline</h3>
+        <p class="panel-hint" id="pwa-status-text">Checking offline cache status...</p>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-install-pwa" hidden>Install Daily Planner</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
