@@ -11,7 +11,7 @@
   const DEFAULT_MODEL = 'gemini-3.8-flash';
   const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
   const CATEGORIES = ['Work', 'Learning', 'Creative', 'Personal'];
-  const REQUEST_TIMEOUT_MS = 35000;
+  const REQUEST_TIMEOUT_MS = 45000;
   const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
   const PLAN_JSON_SCHEMA = {
@@ -43,9 +43,7 @@
             },
             durationMinutes: {
               type: 'integer',
-              description: 'Duration in minutes (15 to 480).',
-              minimum: 15,
-              maximum: 480
+              description: 'Whole-number duration in minutes between 15 and 480.'
             }
           },
           required: ['startTime', 'title', 'category', 'durationMinutes'],
@@ -68,6 +66,9 @@
     isGenerating: false,
     recognition: null,
     isRecording: false,
+    userStoppedVoice: true,
+    voiceRestartTimer: null,
+    voiceRestartCount: 0,
     deferredInstallPrompt: null
   };
 
@@ -954,17 +955,36 @@
   }
 
   function stopVoiceRecognition() {
-    if (state.recognition && state.isRecording) {
+    state.userStoppedVoice = true;
+    if (state.voiceRestartTimer !== null) {
+      window.clearTimeout(state.voiceRestartTimer);
+      state.voiceRestartTimer = null;
+    }
+    if (state.recognition) {
+      const rec = state.recognition;
+      state.recognition = null;
       try {
-        state.recognition.stop();
+        rec.onend = null;
+        rec.onerror = null;
+        rec.onresult = null;
+        rec.stop();
       } catch {
         // Ignore stop errors if already stopped.
       }
     }
     state.isRecording = false;
+    state.voiceRestartCount = 0;
     dom.btnMic.classList.remove('btn-recording');
     dom.btnMic.setAttribute('aria-pressed', 'false');
     dom.btnMicLabel.textContent = 'Speak';
+  }
+
+  function joinSpeechParts(...parts) {
+    return parts
+      .map((p) => (p || '').trim())
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ');
   }
 
   function toggleVoiceInput() {
@@ -987,68 +1007,126 @@
       return;
     }
 
-    const recognition = new SpeechRecognitionCtor();
-    recognition.lang = navigator.language || 'en-US';
-    recognition.continuous = false;
-    recognition.interimResults = true;
+    state.userStoppedVoice = false;
+    state.isRecording = true;
+    state.voiceRestartCount = 0;
 
     const baseText = dom.aiPromptInput.value.trim();
-    let finalChunk = '';
+    let committedText = '';
+    let sessionFinal = '';
+    let sessionHadResult = false;
 
-    recognition.onstart = () => {
-      state.isRecording = true;
-      dom.btnMic.classList.add('btn-recording');
-      dom.btnMic.setAttribute('aria-pressed', 'true');
-      dom.btnMicLabel.textContent = 'Stop';
-      setVoiceStatus('Listening... speak your tasks or goals.');
+    const setListeningUi = (active) => {
+      dom.btnMic.classList.toggle('btn-recording', active);
+      dom.btnMic.setAttribute('aria-pressed', String(active));
+      dom.btnMicLabel.textContent = active ? 'Stop' : 'Speak';
     };
 
-    recognition.onresult = (event) => {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        const txt = res[0] ? res[0].transcript : '';
-        if (res.isFinal) {
-          finalChunk += `${txt} `;
-        } else {
-          interim += txt;
+    const startSession = () => {
+      if (state.userStoppedVoice || !state.isRecording) return;
+
+      const recognition = new SpeechRecognitionCtor();
+      recognition.lang = navigator.language || 'en-US';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      sessionFinal = '';
+      sessionHadResult = false;
+
+      recognition.onstart = () => {
+        if (state.userStoppedVoice) {
+          stopVoiceRecognition();
+          return;
         }
+        setListeningUi(true);
+        setVoiceStatus("Listening... tap Stop when you're done speaking.");
+      };
+
+      recognition.onresult = (event) => {
+        if (state.userStoppedVoice) return;
+        let finalText = '';
+        let interimText = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          const txt = res && res[0] ? res[0].transcript.trim() : '';
+          if (!txt) continue;
+          if (res.isFinal) {
+            finalText = joinSpeechParts(finalText, txt);
+          } else {
+            interimText = joinSpeechParts(interimText, txt);
+          }
+        }
+        sessionFinal = finalText;
+        sessionHadResult = true;
+        dom.aiPromptInput.value = joinSpeechParts(baseText, committedText, sessionFinal, interimText);
+      };
+
+      recognition.onerror = (event) => {
+        const code = event.error || 'unknown';
+        // Ignore transient silence/abort timeouts when user hasn't clicked Stop.
+        if (code === 'no-speech') {
+          if (!state.userStoppedVoice) {
+            setVoiceStatus("Still listening... keep speaking or tap Stop when you're done.");
+          }
+          return;
+        }
+        if (code === 'aborted' && state.userStoppedVoice) {
+          return;
+        }
+
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          setVoiceStatus('Microphone permission denied. Type your plan in the box above instead.', true);
+        } else if (code === 'audio-capture') {
+          setVoiceStatus('No microphone found. Type your plan in the box above instead.', true);
+        } else if (code === 'network') {
+          setVoiceStatus('Voice recognition failed due to a network error. Please type your plan above.', true);
+        } else {
+          setVoiceStatus('Voice input unavailable right now. Please type your plan above.', true);
+        }
+        dom.aiPromptInput.focus();
+        stopVoiceRecognition();
+      };
+
+      recognition.onend = () => {
+        if (state.userStoppedVoice || !state.isRecording) {
+          return;
+        }
+        if (sessionFinal) {
+          committedText = joinSpeechParts(committedText, sessionFinal);
+          sessionFinal = '';
+        }
+        if (!navigator.onLine) {
+          stopVoiceRecognition();
+          setVoiceStatus('Connection lost — voice stopped. You can edit the transcript above.', true);
+          return;
+        }
+        if (sessionHadResult) {
+          state.voiceRestartCount = 0;
+        } else {
+          state.voiceRestartCount += 1;
+        }
+        // Guard against endless restart loops on browsers that end immediately.
+        if (state.voiceRestartCount > 12) {
+          stopVoiceRecognition();
+          setVoiceStatus('Voice session paused after extended silence. Tap Speak to continue or edit above.');
+          return;
+        }
+        state.voiceRestartTimer = window.setTimeout(() => {
+          state.voiceRestartTimer = null;
+          startSession();
+        }, 250);
+      };
+
+      state.recognition = recognition;
+      try {
+        recognition.start();
+      } catch {
+        stopVoiceRecognition();
+        setVoiceStatus('Could not start microphone. Please type your plan above.', true);
+        dom.aiPromptInput.focus();
       }
-      const spoken = `${finalChunk}${interim}`.trim();
-      dom.aiPromptInput.value = baseText && spoken ? `${baseText} ${spoken}` : (spoken || baseText);
     };
 
-    recognition.onerror = (event) => {
-      const code = event.error || 'unknown';
-      if (code === 'not-allowed' || code === 'service-not-allowed') {
-        setVoiceStatus('Microphone permission denied. Type your plan in the box above instead.', true);
-      } else if (code === 'network') {
-        setVoiceStatus('Voice recognition failed due to a network error. Please type your plan above.', true);
-      } else if (code === 'no-speech') {
-        setVoiceStatus('No speech detected. Try again or type your plan above.');
-      } else {
-        setVoiceStatus('Voice input unavailable right now. Please type your plan above.', true);
-      }
-      dom.aiPromptInput.focus();
-      stopVoiceRecognition();
-    };
-
-    recognition.onend = () => {
-      const wasRecording = state.isRecording;
-      stopVoiceRecognition();
-      if (wasRecording && dom.voiceStatus.textContent.startsWith('Listening')) {
-        setVoiceStatus('Transcript ready — edit above if needed, then click Generate plan.');
-      }
-    };
-
-    state.recognition = recognition;
-    try {
-      recognition.start();
-    } catch {
-      stopVoiceRecognition();
-      setVoiceStatus('Could not start microphone. Please type your plan above.', true);
-      dom.aiPromptInput.focus();
-    }
+    startSession();
   }
 
   /* ---------------------------------- */
@@ -1269,16 +1347,33 @@
 
     if (!response.ok) {
       let apiMsg = '';
+      let apiReason = '';
       try {
         const errJson = await response.json();
-        apiMsg = errJson?.error?.message || '';
+        const errObj = Array.isArray(errJson) ? errJson[0]?.error : errJson?.error;
+        apiMsg = typeof errObj?.message === 'string' ? errObj.message : '';
+        if (Array.isArray(errObj?.details)) {
+          const info = errObj.details.find((d) => d && typeof d.reason === 'string');
+          if (info) apiReason = info.reason;
+        }
       } catch {
         // Ignore parse failure on error body.
       }
       const lowerMsg = apiMsg.toLowerCase();
+      const lowerReason = apiReason.toLowerCase();
+      const sanitizedMsg = apiMsg
+        .replaceAll(apiKey, '[redacted]')
+        .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[redacted]')
+        .trim()
+        .slice(0, 180);
 
-      if (response.status === 401 || response.status === 403 || (response.status === 400 && lowerMsg.includes('api key'))) {
-        throw new Error('Invalid or unauthorized Gemini API key. Verify your key in Settings.');
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        lowerReason.includes('api_key') ||
+        (response.status === 400 && lowerMsg.includes('api key'))
+      ) {
+        throw new Error('Invalid or unauthorized Gemini API key. Verify your key in Settings (and any HTTP referrer restrictions).');
       }
       if (response.status === 404) {
         throw new Error(`Model "${body.model}" was not found. Check the model name in Settings (default: ${DEFAULT_MODEL}).`);
@@ -1289,7 +1384,11 @@
       if (response.status >= 500) {
         throw new Error('Gemini service is temporarily unavailable. Please try again shortly.');
       }
-      throw new Error(`Gemini request failed (HTTP ${response.status}). Check your Settings and prompt.`);
+      throw new Error(
+        sanitizedMsg
+          ? `Gemini request failed (HTTP ${response.status}): ${sanitizedMsg}`
+          : `Gemini request failed (HTTP ${response.status}). Check your Settings and prompt.`
+      );
     }
 
     let data;
@@ -1752,11 +1851,12 @@
   }
 
   function handleSaveApiKey() {
-    const value = dom.settingsApiKey.value.trim();
+    const value = dom.settingsApiKey.value.trim().replace(/^["']+|["']+$/g, '').trim();
     if (!value) {
       dom.settingsKeyStatus.textContent = 'Enter a key first, or click Remove key to clear.';
       return;
     }
+    dom.settingsApiKey.value = value;
     safeSetStorage(STORAGE_KEYS.apiKey, value);
     updateSettingsKeyStatus();
     renderHeaderAndMode();
