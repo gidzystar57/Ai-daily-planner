@@ -979,6 +979,88 @@
     dom.btnMicLabel.textContent = 'Speak';
   }
 
+  function normalizeSpeechToken(word) {
+    return word.toLowerCase().replace(/^[^a-z0-9']+|[^a-z0-9']+$/g, '');
+  }
+
+  function mergeSpeechSegments(existing, incoming, aggressive = false) {
+    const a = (existing || '').trim();
+    const b = (incoming || '').trim();
+    if (!a) return b;
+    if (!b) return a;
+
+    const aWords = a.split(/\s+/);
+    const bWords = b.split(/\s+/);
+    const aNorm = aWords.map(normalizeSpeechToken).filter(Boolean);
+    const bNorm = bWords.map(normalizeSpeechToken).filter(Boolean);
+
+    if (aNorm.length === 0) return b;
+    if (bNorm.length === 0) return a;
+
+    const aStr = aNorm.join(' ');
+    const bStr = bNorm.join(' ');
+
+    // Exact duplicate (e.g. "goal" followed by "goal" or repeated final phrase).
+    if (aStr === bStr) {
+      return b.length >= a.length ? b : a;
+    }
+
+    // Incoming is a fuller prefix-extension of existing (e.g. "goal" -> "goal by 5:00 p.m.").
+    if (bStr.startsWith(`${aStr} `)) {
+      return b;
+    }
+
+    // Existing already ends with incoming (stale re-emitted tail).
+    if (aStr.endsWith(` ${bStr}`)) {
+      return a;
+    }
+
+    // Within a single recognition session, skip if incoming already appears in the recent tail.
+    if (aggressive && aNorm.length >= bNorm.length) {
+      const searchStart = Math.max(0, aNorm.length - Math.min(aNorm.length, bNorm.length + 6));
+      for (let i = searchStart; i <= aNorm.length - bNorm.length; i++) {
+        let match = true;
+        for (let j = 0; j < bNorm.length; j++) {
+          if (aNorm[i + j] !== bNorm[j]) {
+            match = false;
+            break;
+          }
+        }
+        if (match) return a;
+      }
+    }
+
+    // Merge suffix-prefix overlap (e.g. "let's goal" + "goal by" -> "let's goal by").
+    // Allow 1-word overlap within one session; require 2+ words across restarts.
+    const minOverlap = aggressive ? 1 : 2;
+    const maxOverlap = Math.min(aNorm.length, bNorm.length);
+    for (let len = maxOverlap; len >= minOverlap; len--) {
+      let match = true;
+      for (let i = 0; i < len; i++) {
+        if (aNorm[aNorm.length - len + i] !== bNorm[i]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        let keepCount = aWords.length;
+        let seen = 0;
+        for (let idx = aWords.length - 1; idx >= 0; idx--) {
+          if (normalizeSpeechToken(aWords[idx])) {
+            seen += 1;
+            if (seen === len) {
+              keepCount = idx;
+              break;
+            }
+          }
+        }
+        return [...aWords.slice(0, keepCount), ...bWords].join(' ');
+      }
+    }
+
+    return `${a} ${b}`;
+  }
+
   function joinSpeechParts(...parts) {
     return parts
       .map((p) => (p || '').trim())
@@ -1007,6 +1089,10 @@
       return;
     }
 
+    // Android Chrome has a known continuous=true bug that emits cumulative duplicate isFinal results.
+    // On Android, use continuous=false paired with seamless auto-restart until the user taps Stop.
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
+
     state.userStoppedVoice = false;
     state.isRecording = true;
     state.voiceRestartCount = 0;
@@ -1014,6 +1100,7 @@
     const baseText = dom.aiPromptInput.value.trim();
     let committedText = '';
     let sessionFinal = '';
+    let sessionInterim = '';
     let sessionHadResult = false;
 
     const setListeningUi = (active) => {
@@ -1027,9 +1114,10 @@
 
       const recognition = new SpeechRecognitionCtor();
       recognition.lang = navigator.language || 'en-US';
-      recognition.continuous = true;
+      recognition.continuous = !isAndroid;
       recognition.interimResults = true;
       sessionFinal = '';
+      sessionInterim = '';
       sessionHadResult = false;
 
       recognition.onstart = () => {
@@ -1050,14 +1138,19 @@
           const txt = res && res[0] ? res[0].transcript.trim() : '';
           if (!txt) continue;
           if (res.isFinal) {
-            finalText = joinSpeechParts(finalText, txt);
+            finalText = mergeSpeechSegments(finalText, txt, true);
           } else {
-            interimText = joinSpeechParts(interimText, txt);
+            interimText = mergeSpeechSegments(interimText, txt, true);
           }
         }
         sessionFinal = finalText;
-        sessionHadResult = true;
-        dom.aiPromptInput.value = joinSpeechParts(baseText, committedText, sessionFinal, interimText);
+        sessionInterim = interimText;
+        sessionHadResult = Boolean(finalText || interimText);
+
+        // Merge interim onto final inside the current session to avoid repeating active words.
+        const currentSession = mergeSpeechSegments(sessionFinal, sessionInterim, true);
+        const fullSpoken = mergeSpeechSegments(committedText, currentSession, false);
+        dom.aiPromptInput.value = joinSpeechParts(baseText, fullSpoken);
       };
 
       recognition.onerror = (event) => {
@@ -1090,9 +1183,12 @@
         if (state.userStoppedVoice || !state.isRecording) {
           return;
         }
-        if (sessionFinal) {
-          committedText = joinSpeechParts(committedText, sessionFinal);
+        // Preserve finalized text, or unfinalized interim speech if browser ended before finalizing.
+        const toCommit = sessionFinal || sessionInterim;
+        if (toCommit) {
+          committedText = mergeSpeechSegments(committedText, toCommit, false);
           sessionFinal = '';
+          sessionInterim = '';
         }
         if (!navigator.onLine) {
           stopVoiceRecognition();
@@ -1113,7 +1209,7 @@
         state.voiceRestartTimer = window.setTimeout(() => {
           state.voiceRestartTimer = null;
           startSession();
-        }, 250);
+        }, isAndroid ? 180 : 250);
       };
 
       state.recognition = recognition;
