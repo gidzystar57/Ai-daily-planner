@@ -10,7 +10,7 @@
   const DEFAULT_MODEL = 'gemini-helium';
   const AI_PROXY_ENDPOINT = 'https://daily-planner-proxy.gidzystar57.workers.dev';
   const CATEGORIES = ['Work', 'Learning', 'Creative', 'Personal'];
-  const REQUEST_TIMEOUT_MS = 45000;
+  const REQUEST_TIMEOUT_MS = 90000;
   const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
   const PLAN_JSON_SCHEMA = {
