@@ -942,6 +942,7 @@
       const rec = state.recognition;
       state.recognition = null;
       try {
+        rec.onstart = null;
         rec.onend = null;
         rec.onerror = null;
         rec.onresult = null;
@@ -955,6 +956,9 @@
     dom.btnMic.classList.remove('btn-recording');
     dom.btnMic.setAttribute('aria-pressed', 'false');
     dom.btnMicLabel.textContent = 'Speak';
+    if (dom.voiceStatus && /^(Listening|Still listening)/i.test(dom.voiceStatus.textContent.trim())) {
+      setVoiceStatus('');
+    }
   }
 
   function normalizeSpeechToken(word) {
@@ -1386,7 +1390,13 @@
     if (status === 429) {
       return 'Too many AI requests right now. Please wait a moment and try again.';
     }
+    if (errCode === 'UPSTREAM_TIMEOUT' || status === 504) {
+      return 'The AI planner took too long to respond. Please try again in a moment.';
+    }
     if (status === 502 || status === 503 || status >= 500) {
+      if (lowerMsg.includes('high demand') || lowerMsg.includes('overloaded')) {
+        return 'The AI model is temporarily busy due to high demand. Please try again in a moment.';
+      }
       return 'The AI planner service is temporarily unavailable. Please try again in a few moments.';
     }
     if (status === 400) {

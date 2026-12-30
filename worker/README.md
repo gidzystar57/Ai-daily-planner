@@ -8,7 +8,7 @@ Cloudflare Worker (`daily-planner-proxy`) deployed at:
 
 - Accepts `POST` requests (and `OPTIONS` preflight) exclusively from `https://gidzystar57.github.io` (non-matching `Origin` headers receive `403`).
 - Forwards validated JSON payloads to `https://generativelanguage.googleapis.com/v1/interactions` using the `x-goog-api-key` header backed by the Worker secret `env.GEMINI_API_KEY`.
-- Enforces `model: "gemini-helium"` (replacing deprecated `gemini-2.5-flash` and preventing callers from substituting other models) and `store: false`.
+- Uses `model: "gemini-helium"` as the primary model with `store: false`, and automatically falls back to `gemini-4-hydrogen` and `gemini-3.5-flash-lite` on transient upstream `429`/`5xx`/timeout errors (returning the serving model in `X-AI-Model`).
 - Streams successful JSON responses back with strict CORS headers and `Cache-Control: no-store`.
 - Returns structured, redacted JSON errors when `GEMINI_API_KEY` is missing or upstream fails.
 
