@@ -9,6 +9,10 @@
 
   const DEFAULT_MODEL = 'gemini-helium';
   const AI_PROXY_ENDPOINT = 'https://daily-planner-proxy.gidzystar57.workers.dev';
+  const FEEDBACK_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyRzhzvq-BMoakJfN7fMCkaO3oRbB-9MDiiXr5-cUH5gUMKSCceMt_Tjoobg50on2pdsg/exec';
+  const FEEDBACK_TIMEOUT_MS = 25000;
+  const FEEDBACK_NAME_MAX = 60;
+  const FEEDBACK_REVIEW_MAX = 1000;
   const CATEGORIES = ['Work', 'Learning', 'Creative', 'Personal'];
   const REQUEST_TIMEOUT_MS = 90000;
   const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -68,7 +72,8 @@
     userStoppedVoice: true,
     voiceRestartTimer: null,
     voiceRestartCount: 0,
-    deferredInstallPrompt: null
+    deferredInstallPrompt: null,
+    isSubmittingFeedback: false
   };
 
   const dom = {};
@@ -1997,6 +2002,188 @@
   }
 
   /* ---------------------------------- */
+  /* Reviews & Feedback                 */
+  /* ---------------------------------- */
+  function getSelectedFeedbackRating() {
+    if (!dom.feedbackForm) return '';
+    const checked = dom.feedbackForm.querySelector('input[name="rating"]:checked');
+    return checked ? checked.value : '';
+  }
+
+  function updateFeedbackStarsUI(ratingValue) {
+    if (!dom.feedbackStarRating || !dom.feedbackRatingText) return;
+    const num = Number(ratingValue);
+    const valid = Number.isInteger(num) && num >= 1 && num <= 5;
+    const options = dom.feedbackStarRating.querySelectorAll('.star-option');
+    options.forEach((opt) => {
+      const starNum = Number(opt.getAttribute('data-star'));
+      opt.classList.toggle('is-filled', valid && starNum <= num);
+    });
+    if (valid) {
+      dom.feedbackRatingText.textContent = `${num} out of 5 star${num === 1 ? '' : 's'}`;
+      dom.feedbackRatingText.classList.add('has-value');
+    } else {
+      dom.feedbackRatingText.textContent = 'Select a rating';
+      dom.feedbackRatingText.classList.remove('has-value');
+    }
+  }
+
+  function updateFeedbackCharCount() {
+    if (!dom.feedbackReview || !dom.feedbackReviewCount) return;
+    const len = dom.feedbackReview.value.length;
+    dom.feedbackReviewCount.textContent = `${len} / ${FEEDBACK_REVIEW_MAX}`;
+    dom.feedbackReviewCount.classList.toggle('is-near-limit', len >= Math.floor(FEEDBACK_REVIEW_MAX * 0.9));
+  }
+
+  function setFeedbackRatingError(message) {
+    if (!dom.feedbackRatingError || !dom.feedbackRatingFieldset || !dom.feedbackRating1) return;
+    if (message) {
+      dom.feedbackRatingError.textContent = message;
+      dom.feedbackRatingError.hidden = false;
+      dom.feedbackRatingFieldset.setAttribute('aria-invalid', 'true');
+      dom.feedbackRating1.setAttribute('aria-invalid', 'true');
+      dom.feedbackRating1.setAttribute('aria-describedby', 'feedback-rating-error');
+    } else {
+      dom.feedbackRatingError.textContent = '';
+      dom.feedbackRatingError.hidden = true;
+      dom.feedbackRatingFieldset.removeAttribute('aria-invalid');
+      dom.feedbackRating1.removeAttribute('aria-invalid');
+      dom.feedbackRating1.removeAttribute('aria-describedby');
+    }
+  }
+
+  function clearFeedbackStatus() {
+    if (dom.feedbackSuccess) {
+      dom.feedbackSuccess.textContent = '';
+      dom.feedbackSuccess.hidden = true;
+    }
+    if (dom.feedbackError) {
+      dom.feedbackError.textContent = '';
+      dom.feedbackError.hidden = true;
+    }
+  }
+
+  function showFeedbackSuccess(message) {
+    clearFeedbackStatus();
+    if (dom.feedbackSuccess) {
+      dom.feedbackSuccess.textContent = message;
+      dom.feedbackSuccess.hidden = false;
+    }
+  }
+
+  function showFeedbackError(message) {
+    clearFeedbackStatus();
+    if (dom.feedbackError) {
+      dom.feedbackError.textContent = message;
+      dom.feedbackError.hidden = false;
+    }
+  }
+
+  function setFeedbackSubmitting(isSubmitting) {
+    if (!dom.btnSubmitFeedback) return;
+    dom.btnSubmitFeedback.disabled = isSubmitting;
+    dom.btnSubmitFeedback.setAttribute('aria-busy', isSubmitting ? 'true' : 'false');
+    dom.btnSubmitFeedback.textContent = isSubmitting ? 'Sending...' : 'Submit feedback';
+  }
+
+  async function handleFeedbackSubmit(event) {
+    event.preventDefault();
+    if (state.isSubmittingFeedback || !dom.feedbackForm) return;
+
+    clearFeedbackStatus();
+
+    const rating = getSelectedFeedbackRating();
+    if (!/^[1-5]$/.test(rating)) {
+      setFeedbackRatingError('Please select a rating from 1 to 5 stars.');
+      if (dom.feedbackRating1) dom.feedbackRating1.focus();
+      return;
+    }
+    setFeedbackRatingError('');
+
+    const name = dom.feedbackName ? dom.feedbackName.value.trim() : '';
+    const review = dom.feedbackReview ? dom.feedbackReview.value.trim() : '';
+    const website = dom.feedbackWebsite ? dom.feedbackWebsite.value : '';
+
+    if (name.length > FEEDBACK_NAME_MAX) {
+      showFeedbackError(`Name must be ${FEEDBACK_NAME_MAX} characters or fewer.`);
+      if (dom.feedbackName) dom.feedbackName.focus();
+      return;
+    }
+    if (review.length > FEEDBACK_REVIEW_MAX) {
+      showFeedbackError(`Review or suggestion must be ${FEEDBACK_REVIEW_MAX} characters or fewer.`);
+      if (dom.feedbackReview) dom.feedbackReview.focus();
+      return;
+    }
+
+    if (!navigator.onLine) {
+      showFeedbackError("You're offline right now. Your feedback wasn't sent — reconnect and try again. What you typed is still here.");
+      return;
+    }
+
+    const params = new URLSearchParams();
+    params.set('rating', rating);
+    params.set('name', name);
+    params.set('review', review);
+    params.set('website', website);
+
+    state.isSubmittingFeedback = true;
+    setFeedbackSubmitting(true);
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), FEEDBACK_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(FEEDBACK_ENDPOINT, {
+        method: 'POST',
+        body: params,
+        signal: controller.signal
+      });
+
+      if (!response.ok) {
+        showFeedbackError("We couldn't submit your feedback right now. Please try again in a moment.");
+        return;
+      }
+
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        showFeedbackError('Received an unexpected response while sending your feedback. Please try again.');
+        return;
+      }
+
+      if (data && data.ok === true) {
+        const unchanged =
+          getSelectedFeedbackRating() === rating &&
+          (dom.feedbackName ? dom.feedbackName.value.trim() : '') === name &&
+          (dom.feedbackReview ? dom.feedbackReview.value.trim() : '') === review;
+        if (unchanged) {
+          dom.feedbackForm.reset();
+          updateFeedbackStarsUI('');
+          updateFeedbackCharCount();
+        }
+        setFeedbackRatingError('');
+        showFeedbackSuccess('Thank you! Your feedback has been submitted.');
+        showToast('Thank you for your feedback!', 'success');
+      } else {
+        showFeedbackError("We couldn't submit your feedback right now. Please try again in a moment.");
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        showFeedbackError('Submitting your feedback took too long. Please try again — what you typed is still here.');
+      } else if (!navigator.onLine) {
+        showFeedbackError("You're offline right now. Your feedback wasn't sent — reconnect and try again. What you typed is still here.");
+      } else {
+        showFeedbackError("Couldn't reach the feedback service. Please check your connection and try again — what you typed is still here.");
+      }
+    } finally {
+      window.clearTimeout(timer);
+      state.isSubmittingFeedback = false;
+      setFeedbackSubmitting(false);
+    }
+  }
+
+  /* ---------------------------------- */
   /* Navigation Helpers                 */
   /* ---------------------------------- */
   function jumpToCurrentHour(smooth = true) {
@@ -2022,6 +2209,10 @@
       'proposal-priorities-list', 'proposal-priority-conflict', 'proposal-tasks-list',
       'proposal-modify-input', 'btn-modify-proposal', 'btn-approve-proposal', 'btn-discard-proposal',
       'btn-jump-now', 'hours-list',
+      'feedback-form', 'feedback-rating-fieldset', 'feedback-star-rating',
+      'feedback-rating-text', 'feedback-rating-error',
+      'feedback-name', 'feedback-review', 'feedback-review-count', 'feedback-website',
+      'btn-submit-feedback', 'feedback-success', 'feedback-error',
       'task-dialog', 'task-dialog-title', 'task-form', 'btn-close-task-dialog',
       'task-title-input', 'task-start-input', 'task-duration-input', 'task-category-input',
       'task-done-row', 'task-done-input', 'task-form-error', 'btn-delete-task', 'btn-cancel-task',
@@ -2035,6 +2226,7 @@
       const camel = id.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
       dom[camel] = document.getElementById(id);
     }
+    dom.feedbackRating1 = document.getElementById('feedback-rating-1');
   }
 
   function bindEvents() {
@@ -2079,6 +2271,29 @@
     dom.btnApproveProposal.addEventListener('click', approveProposal);
     dom.btnDiscardProposal.addEventListener('click', discardProposal);
 
+    // Reviews & Feedback
+    if (dom.feedbackForm) {
+      dom.feedbackForm.addEventListener('submit', handleFeedbackSubmit);
+      dom.feedbackForm.querySelectorAll('input[name="rating"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+          updateFeedbackStarsUI(radio.value);
+          setFeedbackRatingError('');
+          clearFeedbackStatus();
+        });
+      });
+    }
+    if (dom.feedbackName) {
+      dom.feedbackName.addEventListener('input', () => {
+        if (dom.feedbackError && !dom.feedbackError.hidden) clearFeedbackStatus();
+      });
+    }
+    if (dom.feedbackReview) {
+      dom.feedbackReview.addEventListener('input', () => {
+        updateFeedbackCharCount();
+        if (dom.feedbackError && !dom.feedbackError.hidden) clearFeedbackStatus();
+      });
+    }
+
     // Task dialog
     dom.taskForm.addEventListener('submit', handleSaveTask);
     dom.btnCloseTaskDialog.addEventListener('click', closeTaskDialog);
@@ -2121,6 +2336,8 @@
     loadState();
     bindEvents();
     renderAll();
+    updateFeedbackStarsUI(getSelectedFeedbackRating());
+    updateFeedbackCharCount();
     setupInstallPrompt();
     registerServiceWorker();
   }

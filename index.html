@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Daily Planner">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://daily-planner-proxy.gidzystar57.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://daily-planner-proxy.gidzystar57.workers.dev https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self';">
   <title>AI Daily Planner</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -189,6 +189,101 @@
         <div class="hours-list" id="hours-list"></div>
       </section>
     </main>
+
+    <footer class="app-footer">
+      <section class="panel feedback-panel" aria-labelledby="feedback-heading">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title" id="feedback-heading">Reviews &amp; Feedback</h2>
+            <p class="panel-hint feedback-hint">Share how Daily Planner is working for you. Fields marked <span aria-hidden="true">*</span> are required.</p>
+          </div>
+        </div>
+
+        <form class="feedback-form" id="feedback-form" action="https://script.google.com/macros/s/AKfycbyRzhzvq-BMoakJfN7fMCkaO3oRbB-9MDiiXr5-cUH5gUMKSCceMt_Tjoobg50on2pdsg/exec" method="POST" novalidate>
+          <fieldset class="star-fieldset" id="feedback-rating-fieldset">
+            <legend class="field-label">Rating <span aria-hidden="true">*</span></legend>
+            <div class="star-rating-row">
+              <div class="star-rating" id="feedback-star-rating">
+                <div class="star-option" data-star="1">
+                  <input type="radio" class="visually-hidden" id="feedback-rating-1" name="rating" value="1" required>
+                  <label class="star-label" for="feedback-rating-1">
+                    <svg class="star-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                    </svg>
+                    <span class="visually-hidden">1 star</span>
+                  </label>
+                </div>
+                <div class="star-option" data-star="2">
+                  <input type="radio" class="visually-hidden" id="feedback-rating-2" name="rating" value="2">
+                  <label class="star-label" for="feedback-rating-2">
+                    <svg class="star-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                    </svg>
+                    <span class="visually-hidden">2 stars</span>
+                  </label>
+                </div>
+                <div class="star-option" data-star="3">
+                  <input type="radio" class="visually-hidden" id="feedback-rating-3" name="rating" value="3">
+                  <label class="star-label" for="feedback-rating-3">
+                    <svg class="star-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                    </svg>
+                    <span class="visually-hidden">3 stars</span>
+                  </label>
+                </div>
+                <div class="star-option" data-star="4">
+                  <input type="radio" class="visually-hidden" id="feedback-rating-4" name="rating" value="4">
+                  <label class="star-label" for="feedback-rating-4">
+                    <svg class="star-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                    </svg>
+                    <span class="visually-hidden">4 stars</span>
+                  </label>
+                </div>
+                <div class="star-option" data-star="5">
+                  <input type="radio" class="visually-hidden" id="feedback-rating-5" name="rating" value="5">
+                  <label class="star-label" for="feedback-rating-5">
+                    <svg class="star-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                    </svg>
+                    <span class="visually-hidden">5 stars</span>
+                  </label>
+                </div>
+              </div>
+              <span class="star-rating-text" id="feedback-rating-text" aria-hidden="true">Select a rating</span>
+            </div>
+            <p class="status-line status-line--error feedback-field-error" id="feedback-rating-error" hidden>Please select a rating from 1 to 5 stars.</p>
+          </fieldset>
+
+          <div class="feedback-fields-grid">
+            <div class="field-group">
+              <label class="field-label" for="feedback-name">Name <span class="field-optional">(optional)</span></label>
+              <input type="text" class="text-input" id="feedback-name" name="name" maxlength="60" autocomplete="name" enterkeyhint="next" placeholder="Your name">
+            </div>
+
+            <div class="field-group">
+              <div class="feedback-label-row">
+                <label class="field-label" for="feedback-review">Review / Suggestion <span class="field-optional">(optional)</span></label>
+                <span class="char-count" id="feedback-review-count">0 / 1000</span>
+              </div>
+              <textarea class="textarea-input" id="feedback-review" name="review" rows="3" maxlength="1000" aria-describedby="feedback-review-count" placeholder="What do you like, or what should we improve?"></textarea>
+            </div>
+          </div>
+
+          <div class="feedback-honeypot" aria-hidden="true">
+            <label for="feedback-website">Website</label>
+            <input type="text" id="feedback-website" name="website" tabindex="-1" autocomplete="off">
+          </div>
+
+          <div class="feedback-actions">
+            <button type="submit" class="btn btn-primary feedback-submit-btn" id="btn-submit-feedback">Submit feedback</button>
+          </div>
+
+          <p class="status-line status-line--success" id="feedback-success" role="status" aria-live="polite" hidden></p>
+          <p class="status-line status-line--error" id="feedback-error" role="alert" hidden></p>
+        </form>
+      </section>
+    </footer>
   </div>
 
   <!-- Add / Edit Task Modal -->
