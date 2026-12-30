@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Daily Planner">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://daily-planner-proxy.gidzystar57.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self';">
   <title>AI Daily Planner</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -102,9 +102,9 @@
         <section class="panel ai-panel" aria-label="Voice and AI planner">
           <div class="section-header">
             <h2 class="section-title">AI Planner</h2>
-            <span class="mode-badge mode-badge--demo" id="ai-mode-badge">DEMO MODE</span>
+            <span class="mode-badge mode-badge--live" id="ai-mode-badge">LIVE AI</span>
           </div>
-          <p class="panel-hint" id="ai-mode-hint">No API key saved. Using sample Demo Mode output.</p>
+          <p class="panel-hint" id="ai-mode-hint">Powered by gemini-helium via secure proxy.</p>
           <textarea
             id="ai-prompt-input"
             class="textarea-input"
@@ -141,7 +141,7 @@
               <h2 class="section-title">AI Pending Proposal</h2>
               <p class="proposal-sub" id="proposal-target-label"></p>
             </div>
-            <span class="mode-badge mode-badge--demo" id="proposal-mode-badge">DEMO MODE</span>
+            <span class="mode-badge mode-badge--live" id="proposal-mode-badge">LIVE AI</span>
           </div>
           <p class="proposal-notice">Nothing is saved to your schedule until you click Approve &amp; Schedule.</p>
 
@@ -259,27 +259,14 @@
       </div>
 
       <div class="settings-section">
-        <h3 class="settings-heading">Gemini API Key</h3>
-        <p class="panel-hint">Stored only in this browser's localStorage. Never hardcoded, logged, or included in JSON backups.</p>
-        <div class="key-input-row">
-          <input type="password" class="text-input" id="settings-api-key" placeholder="Paste Gemini API key..." autocomplete="off" spellcheck="false">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-key-vis">Show</button>
-        </div>
-        <div class="settings-btn-row">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-save-key">Save key</button>
-          <button type="button" class="btn btn-danger btn-sm" id="btn-remove-key">Remove key</button>
-        </div>
-        <p class="status-line" id="settings-key-status" role="status" aria-live="polite"></p>
-      </div>
-
-      <div class="settings-section">
         <h3 class="settings-heading">Model</h3>
+        <p class="panel-hint">AI planning requests run through the secure proxy using <strong>gemini-helium</strong>.</p>
         <div class="modify-row">
-          <input type="text" class="text-input" id="settings-model" placeholder="gemini-3.8-flash" autocomplete="off" spellcheck="false" aria-label="Gemini model name">
+          <input type="text" class="text-input" id="settings-model" placeholder="gemini-helium" autocomplete="off" spellcheck="false" aria-label="Gemini model name">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-save-model">Save</button>
         </div>
         <div class="settings-btn-row">
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-model">Reset to gemini-3.8-flash</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-model">Reset to gemini-helium</button>
         </div>
       </div>
 
@@ -293,7 +280,7 @@
 
       <div class="settings-section">
         <h3 class="settings-heading">Data &amp; Backup (JSON)</h3>
-        <p class="panel-hint">Exports all planner dates, priorities, tasks, theme, and model name. Your API key is excluded.</p>
+        <p class="panel-hint">Exports all planner dates, priorities, tasks, theme, and model name.</p>
         <div class="settings-btn-row">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Export JSON</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-json">Import JSON</button>

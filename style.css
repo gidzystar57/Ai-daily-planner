@@ -427,12 +427,6 @@ html[data-theme="light"] .icon-moon { display: block; }
   white-space: nowrap;
 }
 
-.mode-badge--demo {
-  background: var(--warning-soft);
-  color: var(--warning);
-  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
-}
-
 .mode-badge--live {
   background: var(--emerald-soft);
   color: var(--emerald);
@@ -1060,11 +1054,6 @@ html[data-theme="light"] .cat-personal { color: #047857; }
 
 .settings-section .panel-hint {
   margin-bottom: 0;
-}
-
-.key-input-row {
-  display: flex;
-  gap: 0.45rem;
 }
 
 .settings-btn-row {

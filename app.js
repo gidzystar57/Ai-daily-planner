@@ -4,12 +4,11 @@
   const STORAGE_KEYS = {
     data: 'ai_planner_data_v1',
     theme: 'ai_planner_theme',
-    model: 'ai_planner_model',
-    apiKey: 'ai_planner_gemini_key'
+    model: 'ai_planner_model'
   };
 
-  const DEFAULT_MODEL = 'gemini-3.8-flash';
-  const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
+  const DEFAULT_MODEL = 'gemini-helium';
+  const AI_PROXY_ENDPOINT = 'https://daily-planner-proxy.gidzystar57.workers.dev';
   const CATEGORIES = ['Work', 'Learning', 'Creative', 'Personal'];
   const REQUEST_TIMEOUT_MS = 45000;
   const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -250,20 +249,6 @@
     }
   }
 
-  function safeRemoveStorage(key) {
-    try {
-      window.localStorage.removeItem(key);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  function getApiKey() {
-    const raw = safeGetStorage(STORAGE_KEYS.apiKey);
-    return raw ? raw.trim() : '';
-  }
-
   function normalizeCategory(value) {
     return CATEGORIES.includes(value) ? value : 'Work';
   }
@@ -332,7 +317,8 @@
     applyTheme(state.theme, false);
 
     const savedModel = safeGetStorage(STORAGE_KEYS.model);
-    state.model = savedModel && savedModel.trim() ? savedModel.trim() : DEFAULT_MODEL;
+    const candidateModel = savedModel && savedModel.trim() ? savedModel.trim() : DEFAULT_MODEL;
+    state.model = /^gemini-(2\.5|2\.0|1\.5)-/i.test(candidateModel) ? DEFAULT_MODEL : candidateModel;
 
     const rawData = safeGetStorage(STORAGE_KEYS.data);
     if (rawData) {
@@ -416,18 +402,10 @@
   }
 
   function renderHeaderAndMode() {
-    const hasKey = Boolean(getApiKey());
-    if (hasKey) {
-      dom.aiModeBadge.textContent = 'LIVE AI';
-      dom.aiModeBadge.className = 'mode-badge mode-badge--live';
-      dom.aiModeHint.textContent = `Using ${state.model} via Interactions API (key stored locally).`;
-      dom.headerModeSubtitle.textContent = 'Live AI · Offline-ready';
-    } else {
-      dom.aiModeBadge.textContent = 'DEMO MODE';
-      dom.aiModeBadge.className = 'mode-badge mode-badge--demo';
-      dom.aiModeHint.textContent = 'No API key saved. Using sample Demo Mode output. Add your key in Settings for live Gemini plans.';
-      dom.headerModeSubtitle.textContent = 'Demo Mode · Offline-ready';
-    }
+    dom.aiModeBadge.textContent = 'LIVE AI';
+    dom.aiModeBadge.className = 'mode-badge mode-badge--live';
+    dom.aiModeHint.textContent = `Powered by ${DEFAULT_MODEL} via secure proxy.`;
+    dom.headerModeSubtitle.textContent = 'Live AI · Offline-ready';
   }
 
   function renderDateBar() {
@@ -1226,7 +1204,7 @@
   }
 
   /* ---------------------------------- */
-  /* Gemini API + Demo Mode             */
+  /* Gemini AI Proxy                    */
   /* ---------------------------------- */
   function setAiError(message) {
     if (!message) {
@@ -1247,10 +1225,10 @@
 
   function validatePlanPayload(parsed) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('AI response was not a JSON object.');
+      throw new Error('The AI planner returned an unexpected format. Please try generating again.');
     }
     if (!Array.isArray(parsed.top3Priorities) || !Array.isArray(parsed.tasks)) {
-      throw new Error('AI response is missing top3Priorities or tasks arrays.');
+      throw new Error('The AI planner response was incomplete. Please try generating again.');
     }
 
     const seenPrio = new Set();
@@ -1269,7 +1247,7 @@
     const tasks = [];
     for (const item of parsed.tasks) {
       if (!item || typeof item !== 'object') {
-        throw new Error('A proposed task was invalid.');
+        throw new Error('A suggested task was invalid. Please try generating again.');
       }
       const startTime = typeof item.startTime === 'string' ? item.startTime.trim() : '';
       const title = typeof item.title === 'string' ? item.title.trim().slice(0, 140) : '';
@@ -1277,16 +1255,16 @@
       const duration = item.durationMinutes;
 
       if (!TIME_RE.test(startTime)) {
-        throw new Error(`Invalid task startTime "${startTime}" returned by AI.`);
+        throw new Error(`Invalid task start time "${startTime}" returned by AI. Please try again.`);
       }
       if (!title) {
-        throw new Error('AI returned a task with an empty title.');
+        throw new Error('AI returned a task with an empty title. Please try again.');
       }
       if (!CATEGORIES.includes(category)) {
-        throw new Error(`Invalid task category "${String(category)}" returned by AI.`);
+        throw new Error(`Invalid task category "${String(category)}" returned by AI. Please try again.`);
       }
       if (!Number.isInteger(duration) || duration < 15 || duration > 720) {
-        throw new Error(`Invalid durationMinutes "${String(duration)}" returned by AI.`);
+        throw new Error(`Invalid task duration "${String(duration)}" returned by AI. Please try again.`);
       }
 
       tasks.push({ startTime, title, category, durationMinutes: duration });
@@ -1298,16 +1276,16 @@
 
   function extractInteractionText(responseJson) {
     if (!responseJson || typeof responseJson !== 'object') {
-      throw new Error('Empty response from Gemini API.');
+      throw new Error('Received an empty response from the AI planner. Please try again.');
     }
     if (responseJson.status && responseJson.status !== 'completed') {
       const errDetail = Array.isArray(responseJson.errors) && responseJson.errors[0]?.message
         ? responseJson.errors[0].message
-        : `Interaction ended with status "${responseJson.status}".`;
+        : `The AI planner stopped before finishing (status: ${responseJson.status}).`;
       throw new Error(errDetail);
     }
     if (!Array.isArray(responseJson.steps)) {
-      throw new Error('Gemini response did not include steps.');
+      throw new Error('The AI planner response was missing output steps. Please try again.');
     }
 
     // Read trailing consecutive model_output steps per Interactions REST API contract.
@@ -1331,7 +1309,7 @@
 
     const combined = outputChunks.join('').trim();
     if (!combined) {
-      throw new Error('Gemini returned no text output.');
+      throw new Error('The AI planner returned no text. Try adding a bit more detail and retry.');
     }
     return combined;
   }
@@ -1381,14 +1359,49 @@
     return JSON.stringify(payload, null, 2);
   }
 
+  function getFriendlyProxyError(status, errCode, apiMsg, apiReason) {
+    const lowerMsg = apiMsg.toLowerCase();
+    const lowerReason = apiReason.toLowerCase();
+
+    if (errCode === 'MISSING_API_KEY') {
+      return 'AI planning is almost ready — the server API key has not been configured yet. You can still add and edit tasks manually.';
+    }
+    if (errCode === 'ORIGIN_NOT_ALLOWED') {
+      return 'This app URL is not authorized to use the AI planner service. Please open the official GitHub Pages site.';
+    }
+    if (errCode === 'PAYLOAD_TOO_LARGE' || errCode === 'INPUT_TOO_LARGE' || status === 413) {
+      return 'Your planning notes are too long. Please shorten your request and try again.';
+    }
+    if (
+      status === 401 ||
+      status === 403 ||
+      lowerReason.includes('api_key') ||
+      (status === 400 && lowerMsg.includes('api key'))
+    ) {
+      return 'The AI planner service could not authenticate with Gemini. Please try again later or contact the site owner.';
+    }
+    if (status === 404) {
+      return 'The AI planner service or model could not be found. Please try again later.';
+    }
+    if (status === 429) {
+      return 'Too many AI requests right now. Please wait a moment and try again.';
+    }
+    if (status === 502 || status === 503 || status >= 500) {
+      return 'The AI planner service is temporarily unavailable. Please try again in a few moments.';
+    }
+    if (status === 400) {
+      return apiMsg
+        ? `Could not process your planning request: ${apiMsg}`
+        : 'Could not process your planning request. Try rephrasing or shortening your notes.';
+    }
+    return apiMsg
+      ? `Something went wrong while generating your plan: ${apiMsg}`
+      : `Could not generate your plan right now (error ${status}). Please try again.`;
+  }
+
   async function requestGeminiPlan(dateKey, dateObj, promptText, modifyInstruction = '', previousProposal = null) {
     if (!navigator.onLine) {
-      throw new Error('No network connection. Check your internet or remove your API key in Settings to use Demo Mode.');
-    }
-
-    const apiKey = getApiKey();
-    if (!apiKey) {
-      throw new Error('Missing Gemini API key.');
+      throw new Error("You're offline right now. Reconnect to generate an AI plan — you can still manage your schedule manually.");
     }
 
     const systemInstruction = [
@@ -1404,7 +1417,7 @@
     ].join(' ');
 
     const body = {
-      model: state.model || DEFAULT_MODEL,
+      model: DEFAULT_MODEL,
       store: false,
       system_instruction: systemInstruction,
       input: buildPromptContext(dateKey, dateObj, promptText, modifyInstruction, previousProposal),
@@ -1423,20 +1436,19 @@
 
     let response;
     try {
-      response = await fetch(GEMINI_ENDPOINT, {
+      response = await fetch(AI_PROXY_ENDPOINT, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify(body),
         signal: controller.signal
       });
     } catch (err) {
       if (err && err.name === 'AbortError') {
-        throw new Error('Gemini request timed out. Please try again.');
+        throw new Error('The AI planner took too long to respond. Please try again.');
       }
-      throw new Error('No network connection or request blocked. Check your connection and try again.');
+      throw new Error('Could not reach the AI planner service. Please check your connection and try again.');
     } finally {
       window.clearTimeout(timer);
     }
@@ -1444,54 +1456,33 @@
     if (!response.ok) {
       let apiMsg = '';
       let apiReason = '';
+      let errCode = '';
       try {
         const errJson = await response.json();
         const errObj = Array.isArray(errJson) ? errJson[0]?.error : errJson?.error;
+        errCode = typeof errObj?.code === 'string' ? errObj.code : '';
         apiMsg = typeof errObj?.message === 'string' ? errObj.message : '';
-        if (Array.isArray(errObj?.details)) {
+        apiReason = typeof errObj?.reason === 'string' ? errObj.reason : '';
+        if (!apiReason && Array.isArray(errObj?.details)) {
           const info = errObj.details.find((d) => d && typeof d.reason === 'string');
           if (info) apiReason = info.reason;
         }
       } catch {
         // Ignore parse failure on error body.
       }
-      const lowerMsg = apiMsg.toLowerCase();
-      const lowerReason = apiReason.toLowerCase();
       const sanitizedMsg = apiMsg
-        .replaceAll(apiKey, '[redacted]')
         .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[redacted]')
         .trim()
         .slice(0, 180);
 
-      if (
-        response.status === 401 ||
-        response.status === 403 ||
-        lowerReason.includes('api_key') ||
-        (response.status === 400 && lowerMsg.includes('api key'))
-      ) {
-        throw new Error('Invalid or unauthorized Gemini API key. Verify your key in Settings (and any HTTP referrer restrictions).');
-      }
-      if (response.status === 404) {
-        throw new Error(`Model "${body.model}" was not found. Check the model name in Settings (default: ${DEFAULT_MODEL}).`);
-      }
-      if (response.status === 429) {
-        throw new Error('Rate limit or quota reached for your Gemini API key. Wait a moment and try again.');
-      }
-      if (response.status >= 500) {
-        throw new Error('Gemini service is temporarily unavailable. Please try again shortly.');
-      }
-      throw new Error(
-        sanitizedMsg
-          ? `Gemini request failed (HTTP ${response.status}): ${sanitizedMsg}`
-          : `Gemini request failed (HTTP ${response.status}). Check your Settings and prompt.`
-      );
+      throw new Error(getFriendlyProxyError(response.status, errCode, sanitizedMsg, apiReason));
     }
 
     let data;
     try {
       data = await response.json();
     } catch {
-      throw new Error('Received unreadable JSON from Gemini.');
+      throw new Error('Received an unreadable response from the AI planner. Please try again.');
     }
 
     const text = extractInteractionText(data);
@@ -1499,72 +1490,10 @@
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new Error('Received invalid JSON structure from Gemini. Try regenerating.');
+      throw new Error('Received an invalid plan format from AI. Please try regenerating.');
     }
 
     return validatePlanPayload(parsed);
-  }
-
-  function generateDemoPlan(dateKey, promptText, modifyInstruction = '') {
-    const modLower = modifyInstruction.toLowerCase();
-    const earlier = modLower.includes('early') || modLower.includes('morning');
-    const lighter = modLower.includes('light') || modLower.includes('short');
-
-    const promptSnippet = promptText.trim().replace(/\s+/g, ' ').slice(0, 42);
-    const focusLabel = promptSnippet
-      ? `Focus: ${promptSnippet}`
-      : 'Complete top deep-work milestone';
-
-    const baseTasks = [
-      {
-        startTime: earlier ? '08:00' : '09:00',
-        title: focusLabel,
-        category: 'Work',
-        durationMinutes: lighter ? 45 : 90
-      },
-      {
-        startTime: earlier ? '10:00' : '11:00',
-        title: 'Structured skill practice & notes',
-        category: 'Learning',
-        durationMinutes: lighter ? 30 : 45
-      },
-      {
-        startTime: earlier ? '13:00' : '14:00',
-        title: 'Brainstorm & creative drafting block',
-        category: 'Creative',
-        durationMinutes: 60
-      },
-      {
-        startTime: lighter ? '16:30' : '17:30',
-        title: 'Walk, stretch & personal recharge',
-        category: 'Personal',
-        durationMinutes: 45
-      }
-    ];
-
-    if (modLower.includes('evening') || modLower.includes('free')) {
-      baseTasks.pop();
-      baseTasks.push({
-        startTime: '15:30',
-        title: 'Wrap up inbox & daily reset',
-        category: 'Personal',
-        durationMinutes: 30
-      });
-    }
-
-    // Build demo priorities reflecting any modify instruction.
-    const priorities = [
-      focusLabel.slice(0, 120),
-      modifyInstruction
-        ? `Adjust plan: ${modifyInstruction.slice(0, 90)}`
-        : 'Protect 45m for focused learning',
-      'End the day with a calm 10m review'
-    ];
-
-    return validatePlanPayload({
-      top3Priorities: priorities,
-      tasks: baseTasks
-    });
   }
 
   async function handleGeneratePlan(modifyInstruction = '') {
@@ -1575,29 +1504,19 @@
     const dateObj = getActiveDate();
     const dateKey = toLocalDateKey(dateObj);
     const promptText = dom.aiPromptInput.value.trim();
-    const hasKey = Boolean(getApiKey());
     const previousProposal = modifyInstruction && state.proposal && state.proposal.dateKey === dateKey
       ? state.proposal
       : null;
 
     setGenerating(true);
     try {
-      let plan;
-      let isDemo = false;
-      if (hasKey) {
-        plan = await requestGeminiPlan(dateKey, dateObj, promptText, modifyInstruction, previousProposal);
-      } else {
-        await new Promise((r) => window.setTimeout(r, 260));
-        plan = generateDemoPlan(dateKey, promptText, modifyInstruction);
-        isDemo = true;
-      }
-
-      createPendingProposal(dateKey, dateObj, plan, isDemo, modifyInstruction);
+      const plan = await requestGeminiPlan(dateKey, dateObj, promptText, modifyInstruction, previousProposal);
+      createPendingProposal(dateKey, dateObj, plan, modifyInstruction);
       dom.proposalModifyInput.value = '';
       renderProposal();
       dom.proposalPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to generate plan.');
+      setAiError(err instanceof Error ? err.message : 'Unable to generate your plan right now. Please try again.');
     } finally {
       setGenerating(false);
     }
@@ -1606,11 +1525,10 @@
   /* ---------------------------------- */
   /* AI Pending Proposal & Clash Logic  */
   /* ---------------------------------- */
-  function createPendingProposal(dateKey, dateObj, plan, isDemo, modifyInstruction) {
+  function createPendingProposal(dateKey, dateObj, plan, modifyInstruction) {
     state.proposal = {
       dateKey,
       dateLabel: formatReadableDate(dateObj),
-      isDemo,
       lastInstruction: modifyInstruction || '',
       top3Priorities: plan.top3Priorities.map((text, idx) => ({
         id: `pp_${idx}`,
@@ -1654,13 +1572,8 @@
     dom.proposalPanel.hidden = false;
     dom.proposalTargetLabel.textContent = `Target: ${p.dateLabel} (${p.dateKey})`;
 
-    if (p.isDemo) {
-      dom.proposalModeBadge.textContent = 'DEMO MODE';
-      dom.proposalModeBadge.className = 'mode-badge mode-badge--demo';
-    } else {
-      dom.proposalModeBadge.textContent = 'LIVE AI';
-      dom.proposalModeBadge.className = 'mode-badge mode-badge--live';
-    }
+    dom.proposalModeBadge.textContent = 'LIVE AI';
+    dom.proposalModeBadge.className = 'mode-badge mode-badge--live';
 
     // Proposed Priorities
     clear(dom.proposalPrioritiesList);
@@ -1911,13 +1824,8 @@
   /* Settings & JSON Backup             */
   /* ---------------------------------- */
   function openSettingsDialog() {
-    const key = getApiKey();
-    dom.settingsApiKey.value = key;
-    dom.settingsApiKey.type = 'password';
-    dom.btnToggleKeyVis.textContent = 'Show';
     dom.settingsModel.value = state.model;
     dom.settingsBackupStatus.textContent = '';
-    updateSettingsKeyStatus();
     applyTheme(state.theme, false);
 
     if (typeof dom.settingsDialog.showModal === 'function') {
@@ -1935,38 +1843,6 @@
     }
   }
 
-  function updateSettingsKeyStatus() {
-    const hasKey = Boolean(getApiKey());
-    if (hasKey) {
-      dom.settingsKeyStatus.textContent = 'API key saved locally in this browser (Live AI enabled).';
-      dom.btnRemoveKey.disabled = false;
-    } else {
-      dom.settingsKeyStatus.textContent = 'No API key saved (Demo Mode active).';
-      dom.btnRemoveKey.disabled = true;
-    }
-  }
-
-  function handleSaveApiKey() {
-    const value = dom.settingsApiKey.value.trim().replace(/^["']+|["']+$/g, '').trim();
-    if (!value) {
-      dom.settingsKeyStatus.textContent = 'Enter a key first, or click Remove key to clear.';
-      return;
-    }
-    dom.settingsApiKey.value = value;
-    safeSetStorage(STORAGE_KEYS.apiKey, value);
-    updateSettingsKeyStatus();
-    renderHeaderAndMode();
-    showToast('Gemini API key saved locally.', 'success');
-  }
-
-  function handleRemoveApiKey() {
-    safeRemoveStorage(STORAGE_KEYS.apiKey);
-    dom.settingsApiKey.value = '';
-    updateSettingsKeyStatus();
-    renderHeaderAndMode();
-    showToast('API key removed. Switched to Demo Mode.', 'info');
-  }
-
   function handleSaveModel() {
     const raw = dom.settingsModel.value.trim();
     if (!raw || !/^[a-zA-Z0-9._-]+$/.test(raw)) {
@@ -1976,11 +1852,15 @@
     state.model = raw;
     safeSetStorage(STORAGE_KEYS.model, raw);
     renderHeaderAndMode();
-    showToast(`Model set to ${raw}.`, 'success');
+    showToast(
+      raw === DEFAULT_MODEL
+        ? `Model set to ${DEFAULT_MODEL}.`
+        : `Saved ${raw}. Note: the proxy currently runs ${DEFAULT_MODEL}.`,
+      'success'
+    );
   }
 
   function handleExportJson() {
-    // Explicitly excludes the Gemini API key.
     const backup = {
       app: 'ai-daily-planner',
       version: 1,
@@ -2000,8 +1880,8 @@
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    dom.settingsBackupStatus.textContent = 'Backup exported (API key excluded).';
-    showToast('Backup JSON downloaded (API key excluded).', 'success');
+    dom.settingsBackupStatus.textContent = 'Backup exported.';
+    showToast('Backup JSON downloaded.', 'success');
   }
 
   function handleImportFile(event) {
@@ -2019,7 +1899,7 @@
         const normalized = normalizePlannerData(parsed);
         const dayCount = Object.keys(normalized.days).length;
         const ok = window.confirm(
-          `Import backup with ${dayCount} day${dayCount === 1 ? '' : 's'} of data? This will replace your current schedule data (your API key is untouched).`
+          `Import backup with ${dayCount} day${dayCount === 1 ? '' : 's'} of data? This will replace your current schedule data.`
         );
         if (!ok) {
           dom.settingsBackupStatus.textContent = 'Import cancelled.';
@@ -2135,8 +2015,7 @@
       'task-dialog', 'task-dialog-title', 'task-form', 'btn-close-task-dialog',
       'task-title-input', 'task-start-input', 'task-duration-input', 'task-category-input',
       'task-done-row', 'task-done-input', 'task-form-error', 'btn-delete-task', 'btn-cancel-task',
-      'settings-dialog', 'btn-close-settings-dialog', 'settings-api-key', 'btn-toggle-key-vis',
-      'btn-save-key', 'btn-remove-key', 'settings-key-status',
+      'settings-dialog', 'btn-close-settings-dialog',
       'settings-model', 'btn-save-model', 'btn-reset-model',
       'btn-theme-dark', 'btn-theme-light',
       'btn-export-json', 'btn-import-json', 'import-file-input', 'settings-backup-status',
@@ -2211,14 +2090,6 @@
     dom.settingsDialog.addEventListener('click', (e) => {
       if (e.target === dom.settingsDialog) closeSettingsDialog();
     });
-
-    dom.btnToggleKeyVis.addEventListener('click', () => {
-      const showing = dom.settingsApiKey.type === 'text';
-      dom.settingsApiKey.type = showing ? 'password' : 'text';
-      dom.btnToggleKeyVis.textContent = showing ? 'Show' : 'Hide';
-    });
-    dom.btnSaveKey.addEventListener('click', handleSaveApiKey);
-    dom.btnRemoveKey.addEventListener('click', handleRemoveApiKey);
 
     dom.btnSaveModel.addEventListener('click', handleSaveModel);
     dom.btnResetModel.addEventListener('click', () => {

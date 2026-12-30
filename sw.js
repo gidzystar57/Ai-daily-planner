@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'ai-daily-planner-v3';
+const CACHE_NAME = 'ai-daily-planner-v4';
 
 const APP_SHELL = [
   './',
@@ -36,7 +36,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
 
-  // Never intercept non-GET requests (e.g. Gemini API POST calls).
+  // Never intercept non-GET requests (e.g. AI proxy POST calls).
   if (request.method !== 'GET') {
     return;
   }
@@ -52,7 +52,11 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) {
     return;
   }
-  if (url.hostname.includes('googleapis.com') || url.pathname.includes('/interactions')) {
+  if (
+    url.hostname.includes('googleapis.com') ||
+    url.hostname.endsWith('workers.dev') ||
+    url.pathname.includes('/interactions')
+  ) {
     return;
   }
 
