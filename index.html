@@ -75,6 +75,46 @@
 
 <div class="app-shell" id="appShell">
 
+  <!-- DESKTOP PERSISTENT SIDEBAR (>= 1024px) -->
+  <aside class="desktop-sidebar" id="desktopSidebar" aria-label="Desktop navigation">
+    <div class="sidebar-brand">
+      <span class="sidebar-mark" aria-hidden="true"><svg class="ic ic-sm"><use href="#i-sparkle"/></svg></span>
+      <div class="sidebar-brand-copy">
+        <span class="sidebar-title">Daily Planner</span>
+        <span class="sidebar-sub">AI · Offline-ready</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav" id="sidebarNav" aria-label="Main sections">
+      <button class="side-nav-btn is-active" type="button" data-view="view-home" aria-current="page">
+        <svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span>
+      </button>
+      <button class="side-nav-btn" type="button" data-view="view-schedule">
+        <svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>Schedule</span>
+      </button>
+      <button class="side-nav-btn" type="button" data-view="view-live-ai">
+        <svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Live AI</span>
+      </button>
+      <button class="side-nav-btn" type="button" data-view="view-goals">
+        <svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Yearly Goals</span>
+      </button>
+      <button class="side-nav-btn" type="button" data-view="view-profile">
+        <svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span>Profile &amp; Settings</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="sidebar-book-btn" id="sidebarBookBtn" type="button" aria-haspopup="dialog" aria-controls="bookingSheet">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-plus"/></svg><span>Book Future Day</span>
+      </button>
+      <button class="sidebar-theme-btn" id="sidebarThemeToggle" type="button" aria-label="Switch theme">
+        <svg class="ic ic-sm t-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+        <svg class="ic ic-sm t-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        <span id="sidebarThemeLabel">Dark theme</span>
+      </button>
+    </div>
+  </aside>
+
   <main class="app-views" id="appViews">
 
     <!-- VIEW 01 · HOME -->
@@ -198,7 +238,7 @@
       <div class="live-top">
         <div class="head-row">
           <div class="head-left-group">
-            <button class="icon-btn" id="liveBackBtn" type="button" data-view="view-home" aria-label="Back to Home">
+            <button class="icon-btn" id="liveBackBtn" type="button" data-action="back" aria-label="Go back">
               <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg>
             </button>
             <div class="head-copy">
@@ -366,125 +406,131 @@
           <button class="icon-btn" id="editProfileIconBtn" type="button" aria-label="Edit profile"><svg class="ic ic-sm"><use href="#i-pen"/></svg></button>
         </header>
 
-        <section class="card account-card" aria-labelledby="acctTitle">
-          <div class="set-head">
-            <span class="set-icon"><svg class="ic"><use href="#i-user"/></svg></span>
-            <h2 id="acctTitle">Account &amp; Sync</h2>
-          </div>
-          <div class="acct-row">
-            <div class="acct-avatar"><img src="./assets/avatar.jpg" alt=""></div>
-            <div class="acct-copy">
-              <h3 id="acctName">Gideon</h3>
-              <p id="acctSub">Personal planner</p>
-            </div>
-            <button class="ghost-pill" id="editProfileBtn" type="button">Edit</button>
-          </div>
-          <div class="sync-row">
-            <div class="sync-copy">
-              <div class="sync-line" id="pwaSyncLine"><span class="sync-dot" aria-hidden="true"></span><span>Saved on this device · Offline ready</span></div>
-              <div class="sync-meta" id="syncMeta">Saved locally · Export anytime</div>
-            </div>
-            <button class="drive-btn" id="backupBtn" type="button"><svg class="ic ic-xs"><use href="#i-cloud"/></svg><span>Back up now</span></button>
-          </div>
-        </section>
+        <div class="profile-grid">
+          <div class="profile-col">
+            <section class="card account-card" aria-labelledby="acctTitle">
+              <div class="set-head">
+                <span class="set-icon"><svg class="ic"><use href="#i-user"/></svg></span>
+                <h2 id="acctTitle">Account &amp; Sync</h2>
+              </div>
+              <div class="acct-row">
+                <div class="acct-avatar"><img src="./assets/avatar.jpg" alt=""></div>
+                <div class="acct-copy">
+                  <h3 id="acctName">Gideon</h3>
+                  <p id="acctSub">Personal planner</p>
+                </div>
+                <button class="ghost-pill" id="editProfileBtn" type="button">Edit</button>
+              </div>
+              <div class="sync-row">
+                <div class="sync-copy">
+                  <div class="sync-line" id="pwaSyncLine"><span class="sync-dot" aria-hidden="true"></span><span>Saved on this device · Offline ready</span></div>
+                  <div class="sync-meta" id="syncMeta">Saved locally · Export anytime</div>
+                </div>
+                <button class="drive-btn" id="backupBtn" type="button"><svg class="ic ic-xs"><use href="#i-cloud"/></svg><span>Back up now</span></button>
+              </div>
+            </section>
 
-        <section class="card list-card" aria-label="Your planner">
-          <button class="list-row" type="button" data-view="view-live-ai">
-            <span class="list-icon danger"><svg class="ic"><use href="#i-sparkle"/></svg></span>
-            <span class="list-name">Live AI Co-Planner</span>
-            <span class="list-val">Open</span>
-            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-          </button>
-          <button class="list-row" type="button" data-view="view-goals">
-            <span class="list-icon work"><svg class="ic"><use href="#i-target"/></svg></span>
-            <span class="list-name">Goals</span>
-            <span class="list-val" id="profileGoalsVal">62%</span>
-            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-          </button>
-          <button class="list-row" id="openAnalyticsBtn" type="button">
-            <span class="list-icon learning"><svg class="ic"><use href="#i-chart"/></svg></span>
-            <span class="list-name">Statistics &amp; Analytics</span>
-            <span class="list-val" id="profileAnalyticsVal">This week</span>
-            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-          </button>
-          <button class="list-row" id="openAchievementsBtn" type="button">
-            <span class="list-icon creative"><svg class="ic"><use href="#i-award"/></svg></span>
-            <span class="list-name">Achievements</span>
-            <span class="list-val" id="profileAchieveVal">0</span>
-            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-          </button>
-          <button class="list-row" id="openFeedbackBtn" type="button">
-            <span class="list-icon personal"><svg class="ic"><use href="#i-message"/></svg></span>
-            <span class="list-name">Reviews &amp; Feedback</span>
-            <span class="list-val">Rate app</span>
-            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-          </button>
-        </section>
+            <section class="card list-card" aria-label="Your planner">
+              <button class="list-row" type="button" data-view="view-live-ai">
+                <span class="list-icon danger"><svg class="ic"><use href="#i-sparkle"/></svg></span>
+                <span class="list-name">Live AI Co-Planner</span>
+                <span class="list-val">Open</span>
+                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+              </button>
+              <button class="list-row" type="button" data-view="view-goals">
+                <span class="list-icon work"><svg class="ic"><use href="#i-target"/></svg></span>
+                <span class="list-name">Goals</span>
+                <span class="list-val" id="profileGoalsVal">62%</span>
+                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+              </button>
+              <button class="list-row" id="openAnalyticsBtn" type="button">
+                <span class="list-icon learning"><svg class="ic"><use href="#i-chart"/></svg></span>
+                <span class="list-name">Statistics &amp; Analytics</span>
+                <span class="list-val" id="profileAnalyticsVal">This week</span>
+                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+              </button>
+              <button class="list-row" id="openAchievementsBtn" type="button">
+                <span class="list-icon creative"><svg class="ic"><use href="#i-award"/></svg></span>
+                <span class="list-name">Achievements</span>
+                <span class="list-val" id="profileAchieveVal">0</span>
+                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+              </button>
+              <button class="list-row" id="openFeedbackBtn" type="button">
+                <span class="list-icon personal"><svg class="ic"><use href="#i-message"/></svg></span>
+                <span class="list-name">Reviews &amp; Feedback</span>
+                <span class="list-val">Rate app</span>
+                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+              </button>
+            </section>
+          </div>
 
-        <section class="card settings-card" aria-labelledby="remTitle">
-          <div class="set-head">
-            <span class="set-icon"><svg class="ic"><use href="#i-bell"/></svg></span>
-            <h2 id="remTitle">Reminders &amp; Alerts</h2>
-          </div>
-          <div class="toggle-row">
-            <div><div class="toggle-title">Plan is ready</div><div class="toggle-sub">7:30 AM</div></div>
-            <button class="switch is-on" id="remPlanReady" type="button" role="switch" aria-checked="true" aria-label="Plan is ready reminder"><span></span></button>
-          </div>
-          <div class="toggle-row">
-            <div><div class="toggle-title">Time-block nudges</div><div class="toggle-sub">10 min before</div></div>
-            <button class="switch is-on" id="remNudges" type="button" role="switch" aria-checked="true" aria-label="Time-block nudges"><span></span></button>
-          </div>
-          <div class="toggle-row">
-            <div><div class="toggle-title">Evening reset</div><div class="toggle-sub">9:30 PM</div></div>
-            <button class="switch" id="remEvening" type="button" role="switch" aria-checked="false" aria-label="Evening reset reminder"><span></span></button>
-          </div>
-        </section>
+          <div class="profile-col">
+            <section class="card settings-card" aria-labelledby="remTitle">
+              <div class="set-head">
+                <span class="set-icon"><svg class="ic"><use href="#i-bell"/></svg></span>
+                <h2 id="remTitle">Reminders &amp; Alerts</h2>
+              </div>
+              <div class="toggle-row">
+                <div><div class="toggle-title">Plan is ready</div><div class="toggle-sub">7:30 AM</div></div>
+                <button class="switch is-on" id="remPlanReady" type="button" role="switch" aria-checked="true" aria-label="Plan is ready reminder"><span></span></button>
+              </div>
+              <div class="toggle-row">
+                <div><div class="toggle-title">Time-block nudges</div><div class="toggle-sub">10 min before</div></div>
+                <button class="switch is-on" id="remNudges" type="button" role="switch" aria-checked="true" aria-label="Time-block nudges"><span></span></button>
+              </div>
+              <div class="toggle-row">
+                <div><div class="toggle-title">Evening reset</div><div class="toggle-sub">9:30 PM</div></div>
+                <button class="switch" id="remEvening" type="button" role="switch" aria-checked="false" aria-label="Evening reset reminder"><span></span></button>
+              </div>
+            </section>
 
-        <section class="card settings-card" aria-labelledby="appTitle">
-          <div class="set-head">
-            <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
-            <h2 id="appTitle">Appearance</h2>
-          </div>
-          <div class="segmented theme-seg" role="group" aria-label="Theme">
-            <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
-            <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
-            <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
-          </div>
-          <button class="spacing-row" id="spacingRow" type="button" aria-label="Change timeline spacing">
-            <span id="spacingText">Timeline spacing: <b>Airy</b></span>
-            <svg class="ic"><use href="#i-chevron-right"/></svg>
-          </button>
-        </section>
+            <section class="card settings-card" aria-labelledby="appTitle">
+              <div class="set-head">
+                <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
+                <h2 id="appTitle">Appearance</h2>
+              </div>
+              <div class="segmented theme-seg" role="group" aria-label="Theme">
+                <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
+                <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
+                <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
+              </div>
+              <button class="spacing-row" id="spacingRow" type="button" aria-label="Change timeline spacing">
+                <span id="spacingText">Timeline spacing: <b>Airy</b></span>
+                <svg class="ic"><use href="#i-chevron-right"/></svg>
+              </button>
+            </section>
 
-        <section class="card settings-card" aria-labelledby="recTitle">
-          <div class="set-head">
-            <span class="set-icon"><svg class="ic"><use href="#i-shield"/></svg></span>
-            <h2 id="recTitle">Recovery &amp; Data</h2>
+            <section class="card settings-card" aria-labelledby="recTitle">
+              <div class="set-head">
+                <span class="set-icon"><svg class="ic"><use href="#i-shield"/></svg></span>
+                <h2 id="recTitle">Recovery &amp; Data</h2>
+              </div>
+              <div class="data-list">
+                <button class="data-row" id="installPwaRow" type="button" hidden>
+                  <span class="data-icon"><svg class="ic"><use href="#i-sparkle"/></svg></span>
+                  <span>Install app on this device</span>
+                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+                </button>
+                <button class="data-row" id="saveBackup" type="button">
+                  <span class="data-icon"><svg class="ic"><use href="#i-download"/></svg></span>
+                  <span>Save a backup file</span>
+                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+                </button>
+                <button class="data-row" id="restoreBackup" type="button">
+                  <span class="data-icon"><svg class="ic"><use href="#i-restore"/></svg></span>
+                  <span>Restore from backup</span>
+                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+                </button>
+                <input type="file" id="importFileInput" accept="application/json,.json" hidden>
+                <button class="data-row is-danger" id="clearData" type="button">
+                  <span class="data-icon"><svg class="ic"><use href="#i-trash"/></svg></span>
+                  <span>Clear device data</span>
+                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+                </button>
+              </div>
+            </section>
           </div>
-          <div class="data-list">
-            <button class="data-row" id="installPwaRow" type="button" hidden>
-              <span class="data-icon"><svg class="ic"><use href="#i-sparkle"/></svg></span>
-              <span>Install app on this device</span>
-              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-            </button>
-            <button class="data-row" id="saveBackup" type="button">
-              <span class="data-icon"><svg class="ic"><use href="#i-download"/></svg></span>
-              <span>Save a backup file</span>
-              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-            </button>
-            <button class="data-row" id="restoreBackup" type="button">
-              <span class="data-icon"><svg class="ic"><use href="#i-restore"/></svg></span>
-              <span>Restore from backup</span>
-              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-            </button>
-            <input type="file" id="importFileInput" accept="application/json,.json" hidden>
-            <button class="data-row is-danger" id="clearData" type="button">
-              <span class="data-icon"><svg class="ic"><use href="#i-trash"/></svg></span>
-              <span>Clear device data</span>
-              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-            </button>
-          </div>
-        </section>
+        </div>
       </div>
     </section>
 

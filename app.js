@@ -504,23 +504,23 @@
       view.hidden = !active;
     });
 
-    // Update persistent bottom navigation highlight
-    $$('#bottomNav .dock-btn[data-view]').forEach((btn) => {
+    const openBooking = $('#bookingOverlay');
+    if (openBooking && !openBooking.hidden && typeof closeBookingSheetFn === 'function') {
+      closeBookingSheetFn();
+    }
+
+    // Update persistent bottom navigation & desktop sidebar highlights
+    $$('#bottomNav .dock-btn[data-view], #sidebarNav .side-nav-btn[data-view]').forEach((btn) => {
       const active = btn.dataset.view === viewId;
       btn.classList.toggle('is-active', active);
       if (active) btn.setAttribute('aria-current', 'page');
       else btn.removeAttribute('aria-current');
     });
 
-    // Scroll newly active view cleanly to top (or align "Now" on Schedule)
+    // Scroll newly active view cleanly to top (and align "Now" on Schedule)
     if (viewId === 'view-schedule') {
       requestAnimationFrame(() => {
-        if (!state.scheduleAligned) {
-          alignNow(false);
-        } else {
-          const scroller = $('#timelineScroll');
-          if (scroller) scroller.scrollTop = 0;
-        }
+        alignNow(false);
       });
     } else {
       const scrollEl = $('.view-scroll', target) || $('#liveChat', target);
@@ -2820,6 +2820,8 @@
     if (closeButton) closeButton.addEventListener('click', () => closeSheet(false));
     if (dim) dim.addEventListener('click', () => closeSheet(false));
     if (fabBookBtn) fabBookBtn.addEventListener('click', openSheet);
+    const sidebarBookBtn = $('#sidebarBookBtn');
+    if (sidebarBookBtn) sidebarBookBtn.addEventListener('click', openSheet);
     if (bookingToAiBtn) {
       bookingToAiBtn.addEventListener('click', () => {
         closeSheet(false);
@@ -3543,6 +3545,8 @@
 
   const root = document.documentElement;
   const themeToggle = $('#themeToggle');
+  const sidebarThemeToggle = $('#sidebarThemeToggle');
+  const sidebarThemeLabel = $('#sidebarThemeLabel');
   const themeMeta = $('meta[name="theme-color"]');
   const themeSegButtons = $$('.theme-seg button');
   const systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -3562,6 +3566,8 @@
     root.dataset.theme = resolved;
     root.dataset.themePref = pref;
     if (themeToggle) themeToggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    if (sidebarThemeToggle) sidebarThemeToggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    if (sidebarThemeLabel) sidebarThemeLabel.textContent = dark ? 'Light theme' : 'Dark theme';
     if (themeMeta) themeMeta.setAttribute('content', dark ? '#101015' : '#F8F8FB');
     themeSegButtons.forEach((button) => {
       const active = (button.dataset.theme || '').toLowerCase() === pref;
@@ -3659,17 +3665,18 @@
   }
 
   function bindEvents() {
-    // SPA view navigation & toast triggers
+    // SPA view navigation, back action & toast triggers
     document.addEventListener('click', (event) => {
-      const origin = event.target.closest('[data-view]');
-      if (!origin) return;
-      if (origin.id === 'liveBackBtn') {
-        const backTarget = state.previousViewId && state.previousViewId !== 'view-live-ai'
+      const backOrigin = event.target.closest('[data-action="back"]');
+      if (backOrigin) {
+        const backTarget = state.previousViewId && state.previousViewId !== state.activeViewId
           ? state.previousViewId
           : 'view-home';
         switchView(backTarget);
         return;
       }
+      const origin = event.target.closest('[data-view]');
+      if (!origin) return;
       switchView(origin.dataset.view);
     });
 
@@ -4039,11 +4046,11 @@
     }
 
     // Theme controls
-    if (themeToggle) {
-      themeToggle.addEventListener('click', () => {
-        setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
-      });
-    }
+    const toggleLightDark = () => {
+      setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+    };
+    if (themeToggle) themeToggle.addEventListener('click', toggleLightDark);
+    if (sidebarThemeToggle) sidebarThemeToggle.addEventListener('click', toggleLightDark);
     themeSegButtons.forEach((button) => {
       button.addEventListener('click', () => setTheme((button.dataset.theme || '').toLowerCase()));
     });
