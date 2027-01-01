@@ -3276,3 +3276,331 @@ button.add-slot:hover { background: var(--card); border-color: var(--ink); color
 
 
 
+/* ==========================================================================
+   Whitespace & Breathing Room Layer
+   Opens up every screen: larger hero banner, generous section rhythm,
+   roomier cards, rows and controls. Kept last so it overrides the
+   compact defaults above while preserving each breakpoint.
+   ========================================================================== */
+
+:root {
+  --page-x: 22px;            /* horizontal page gutter */
+  --page-top: 28px;          /* space above page headers */
+  --section-gap: 26px;       /* rhythm between major blocks */
+  --card-gap: 14px;          /* gap between sibling cards */
+  --card-pad: 20px;          /* inner card padding */
+  --page-bottom: calc(132px + env(safe-area-inset-bottom)); /* clear the dock */
+}
+
+/* ---------- Page gutters & top spacing (all screens) ---------- */
+.home-body,
+.goals-main,
+.profile-main {
+  padding: max(var(--page-top), env(safe-area-inset-top)) var(--page-x) var(--page-bottom);
+}
+.schedule-screen .sched-top,
+.live-screen .live-top {
+  padding: max(var(--page-top), env(safe-area-inset-top)) var(--page-x) 0;
+}
+.timeline-scroll {
+  margin-top: 12px;
+  padding: 0 var(--page-x) var(--page-bottom);
+}
+.live-chat {
+  padding: 18px var(--page-x) 10px;
+  gap: 16px;
+}
+
+/* Headers: a little more air between eyebrow, title and actions */
+.head-copy h1 { margin-top: 8px; }
+.home-date { margin-top: 6px; font-size: 12.4px; }
+.icon-btn { width: 42px; height: 42px; }
+.home-theme-btn,
+.home-search { width: 44px; height: 44px; }
+.home-head-actions,
+.sched-head-actions { gap: 10px; }
+.home-head { gap: 14px; }
+.avatar-btn { width: 52px; height: 52px; }
+
+/* ---------- 01 · Home ---------- */
+.home-body { gap: var(--section-gap); }
+
+.week-strip { gap: 8px; }
+.day {
+  height: 70px;
+  gap: 6px;
+  border-radius: 24px;
+}
+.day .dow { font-size: 10.4px; }
+.day .dom { font-size: 17px; }
+.day.is-today::after { bottom: 8px; }
+
+/* Hero banner — big, confident, lots of inner space */
+.ready-banner {
+  min-height: 236px;
+  padding: 28px 24px 24px;
+  gap: 22px;
+  border-radius: 32px;
+}
+.ready-title {
+  font-size: clamp(23px, 6.8cqi, 32px);
+  line-height: 1.14;
+  max-width: 66%;
+}
+.ready-title span { margin-top: 4px; }
+.ready-art {
+  right: -14px;
+  width: clamp(150px, 46cqi, 240px);
+  height: clamp(150px, 46cqi, 240px);
+}
+.ready-actions { gap: 10px; }
+.ready-btn {
+  height: 42px;
+  padding: 0 18px 0 15px;
+  gap: 8px;
+  font-size: 12.4px;
+}
+
+.bento {
+  flex: none;            /* never squeeze inside the scrolling column */
+  gap: var(--card-gap);
+  min-height: 0;
+}
+.bento-side { gap: var(--card-gap); }
+
+.priorities { padding: 22px var(--card-pad) 18px; }
+.card-head { gap: 12px; }
+.card-head h2 { font-size: clamp(15px, 4cqi, 17px); }
+.prio-list { margin-top: 16px; }
+.prio-row { gap: 12px; padding: 14px 2px 13px; }
+.prio-title { font-size: 13.4px; }
+.prio-copy { gap: 6px; }
+.prio-empty { padding-block: 18px 8px; }
+.prio-add-btn { width: 32px; height: 32px; }
+
+.progress-card {
+  height: auto;
+  min-height: 200px;
+  padding: 26px var(--card-pad) 24px;
+}
+.ring-wrap { width: 96px; height: 96px; }
+.progress-label { margin-top: 14px; font-size: 14px; }
+.progress-sub { margin-top: 6px; font-size: 11.6px; }
+
+.cats {
+  padding: 14px;
+  gap: 12px;
+}
+.cat-tile {
+  min-height: 84px;
+  padding: 14px 14px 12px 15px;
+  gap: 10px;
+  border-radius: 20px;
+}
+.cat-name { font-size: 11.4px; gap: 6px; }
+
+/* ---------- 02 · Schedule ---------- */
+.filter-row {
+  gap: 8px;
+  margin-top: 20px;
+  padding-bottom: 6px;
+}
+.chip {
+  height: 38px;
+  padding: 0 15px;
+  gap: 7px;
+  font-size: 12px;
+}
+.jump-btn {
+  height: 42px;
+  padding: 0 15px 0 12px;
+  font-size: 11.6px;
+}
+
+/* ---------- 03 · Live AI ---------- */
+.fw-row {
+  gap: 8px;
+  margin-top: 20px;
+  padding-bottom: 4px;
+}
+.fw-pill {
+  height: 38px;
+  padding: 0 15px;
+  font-size: 11.8px;
+}
+.fw-hint { margin-top: 12px; font-size: 11.6px; }
+.live-pill { height: 34px; padding: 0 13px 0 11px; }
+.user-bubble {
+  padding: 14px 18px 15px;
+  font-size: 13px;
+}
+.video-chip {
+  gap: 14px;
+  padding: 16px;
+  border-radius: 28px;
+}
+.video-thumb { width: 68px; height: 56px; }
+.draft-list { gap: 12px; }
+.draft-card {
+  min-height: 78px;
+  padding: 16px 18px 16px 16px;
+  gap: 14px;
+  border-radius: 26px;
+}
+.cat-icon-tile { width: 44px; height: 44px; border-radius: 15px; }
+.draft-copy { gap: 6px; }
+.draft-title { font-size: 13.6px; }
+.apply-btn {
+  height: 52px;
+  margin-top: 8px;
+  font-size: 13.4px;
+}
+.ai-dock {
+  height: 64px;
+  margin: 12px 16px calc(118px + env(safe-area-inset-bottom));
+  padding: 0 9px 0 11px;
+  gap: 10px;
+}
+
+/* ---------- 04 · Yearly Goals ---------- */
+.goals-head { gap: 14px; }
+.year-pill { height: 34px; padding: 0 14px; }
+.goal-hero {
+  margin-top: 26px;
+  padding: 24px 22px 22px;
+  border-radius: 32px;
+}
+.cascade {
+  margin-top: var(--section-gap);
+  gap: var(--card-gap);
+}
+.acc { padding: 20px var(--card-pad); }
+.acc-head { gap: 12px; }
+.acc-icon { width: 36px; height: 36px; border-radius: 12px; }
+.acc-icon .ic { width: 17px; height: 17px; }
+.acc-title { font-size: 14.6px; }
+.acc-meta { font-size: 11.4px; }
+.acc-body { margin-top: 16px; gap: 10px; }
+.mini-row {
+  height: 44px;
+  padding: 0 14px 0 12px;
+  gap: 10px;
+  border-radius: 15px;
+}
+.mini-name { gap: 10px; font-size: 12.2px; }
+.mini-val { font-size: 11.4px; }
+.tick { width: 18px; height: 18px; }
+.tick .ic { width: 10px; height: 10px; }
+.today-grid { gap: 10px; }
+.task-chip {
+  height: 44px;
+  padding: 0 14px 0 12px;
+  gap: 10px;
+  border-radius: 15px;
+  font-size: 12px;
+}
+.task-check { width: 18px; height: 18px; }
+.task-check .ic { width: 10px; height: 10px; }
+.push-btn { height: 48px; margin-top: 18px; }
+
+/* ---------- 05 · Profile & Settings ---------- */
+.profile-head { padding: 0 2px 24px; }
+.profile-grid,
+.profile-col { gap: var(--card-gap); }
+.account-card { padding: 22px var(--card-pad); border-radius: 32px; }
+.acct-row { gap: 14px; }
+.acct-avatar { width: 56px; height: 56px; }
+.list-card { margin-top: 0; padding: 10px; border-radius: 30px; }
+.list-row {
+  height: 58px;
+  padding: 0 12px 0 10px;
+  gap: 14px;
+  border-radius: 18px;
+}
+.list-icon { width: 38px; height: 38px; border-radius: 13px; }
+.list-icon .ic { width: 18px; height: 18px; }
+.list-name { font-size: 13.4px; }
+.list-val { font-size: 11.6px; }
+.settings-card { margin-top: 0; padding: 22px var(--card-pad) 18px; border-radius: 30px; }
+.set-head { gap: 10px; padding: 0 1px 14px; }
+.set-head h2 { font-size: 14.6px; }
+.toggle-row { min-height: 62px; padding: 12px 1px; gap: 14px; }
+.toggle-title { font-size: 13.2px; }
+.toggle-sub { margin-top: 5px; font-size: 11.4px; }
+.spacing-row { height: 46px; margin-top: 14px; }
+.drive-btn { height: 38px; padding: 0 14px; }
+
+/* ---------- Dock: a touch more clearance from content ---------- */
+.dock-area { padding-top: 30px; }
+
+/* ---------- Narrow phones (< 395px container, incl. 320–375px) ---------- */
+@container app-views (inline-size < 395px) {
+  .home-body,
+  .goals-main,
+  .profile-main,
+  .schedule-screen .sched-top,
+  .live-screen .live-top,
+  .timeline-scroll,
+  .live-chat {
+    padding-inline: 18px;
+  }
+  .home-body { gap: 22px; }
+  .avatar-btn { width: 46px; height: 46px; }
+  .home-theme-btn,
+  .home-search { width: 40px; height: 40px; }
+  .week-strip { gap: 5px; }
+  .day { height: 64px; border-radius: 20px; }
+  .ready-banner {
+    min-height: 220px;
+    padding: 24px 20px 20px;
+  }
+  .ready-title { max-width: 70%; }
+  .ready-art { right: -26px; opacity: .9; }
+  .bento,
+  .bento-side { gap: 14px; }
+  .progress-card { height: auto; padding: 24px 18px 22px; }
+  .ai-dock { margin-inline: 12px; gap: 7px; }
+}
+
+/* ---------- Tablet ---------- */
+@media (min-width: 720px) {
+  .home-body,
+  .goals-main,
+  .profile-main,
+  .schedule-screen .sched-top,
+  .timeline-scroll,
+  .live-screen .live-top,
+  .live-chat {
+    padding-inline: 36px;
+  }
+  :root { --section-gap: 30px; --card-gap: 18px; }
+  .ready-banner { min-height: 260px; padding: 34px 34px 30px; }
+  .ready-art { right: 10px; }
+  .cascade,
+  .profile-grid { gap: var(--card-gap); }
+}
+
+/* ---------- Desktop ---------- */
+@media (min-width: 1024px) {
+  .home-body,
+  .goals-main,
+  .profile-main {
+    padding: 44px 48px 56px;
+  }
+  .schedule-screen .sched-top,
+  .live-screen .live-top {
+    padding-top: 44px;
+  }
+  .schedule-screen .sched-top,
+  .timeline-scroll,
+  .live-screen .live-top,
+  .live-chat {
+    padding-inline: 48px;
+  }
+  .timeline-scroll,
+  .live-chat { padding-bottom: 56px; }
+  :root { --section-gap: 32px; --card-gap: 20px; --card-pad: 24px; }
+  .ready-banner { min-height: 280px; padding: 38px 40px 34px; }
+  .ready-art { right: 24px; width: 250px; height: 250px; }
+  .ai-dock { margin: 14px auto 32px; }
+}
