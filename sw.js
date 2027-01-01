@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'ai-daily-planner-v8';
+const CACHE_NAME = 'ai-daily-planner-v9';
 
 const APP_SHELL = [
   './',

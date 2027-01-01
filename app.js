@@ -284,7 +284,7 @@
       window.localStorage.setItem(key, value);
       return true;
     } catch {
-      showToast($('#phone-home'), 'Could not save to browser storage.');
+      showToast('Could not save to browser storage.');
       return false;
     }
   }
@@ -367,6 +367,8 @@
      ========================================================================== */
 
   const state = {
+    activeViewId: 'view-home',
+    previousViewId: 'view-home',
     activeDateKey: toLocalDateKey(new Date()),
     activeFilter: 'all',
     data: { version: 1, days: {} },
@@ -471,61 +473,63 @@
   }
 
   /* ==========================================================================
-     Responsive 9:16 Phone Scaling
+     SPA View Router, App-Wide Toasts & Modals
      ========================================================================== */
 
-  const PHONE_W = 420;
-  const PHONE_H = PHONE_W * 16 / 9;
+  let appToastTimer = null;
 
-  function fitPhones() {
-    $$('.screen-card').forEach((card) => {
-      const width = card.clientWidth;
-      const phone = $('.phone', card);
-      const scaler = $('.phone-scaler', card);
-      if (!width || !phone || !scaler) return;
-      const scale = Math.min(1, width / PHONE_W);
-      phone.style.transform = `scale(${scale})`;
-      scaler.style.height = `${PHONE_H * scale}px`;
-    });
-  }
-
-  /* ==========================================================================
-     Toasts, Board Navigation & Reusable In-Phone Modals
-     ========================================================================== */
-
-  const toastTimers = new WeakMap();
-
-  function showToast(phone, message) {
-    const targetPhone = phone || $('#phone-home');
-    if (!targetPhone) return;
-    const toast = $('.toast', targetPhone);
+  function showToast(first, second) {
+    const message = typeof second === 'string' ? second : first;
+    if (!message) return;
+    const toast = $('#appToast');
     if (!toast) return;
     toast.textContent = message;
     toast.classList.add('is-show');
-    clearTimeout(toastTimers.get(toast));
-    toastTimers.set(toast, setTimeout(() => toast.classList.remove('is-show'), 2800));
+    clearTimeout(appToastTimer);
+    appToastTimer = setTimeout(() => toast.classList.remove('is-show'), 2800);
   }
 
-  function pulseTarget(target) {
-    target.classList.remove('is-target');
-    void target.offsetWidth;
-    target.classList.add('is-target');
-    clearTimeout(target._pulseTimer);
-    target._pulseTimer = setTimeout(() => target.classList.remove('is-target'), 1500);
-  }
+  function switchView(viewId) {
+    const target = document.getElementById(viewId);
+    if (!target || !target.classList.contains('app-view')) return;
 
-  function goTo(id, origin) {
-    const target = document.getElementById(id);
-    if (!target) return;
-    if (origin && target.contains(origin)) {
-      pulseTarget(target);
-      return;
+    if (state.activeViewId && state.activeViewId !== viewId) {
+      state.previousViewId = state.activeViewId;
     }
-    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-    pulseTarget(target);
+    state.activeViewId = viewId;
+
+    $$('.app-view').forEach((view) => {
+      const active = view === target;
+      view.classList.toggle('is-active', active);
+      view.hidden = !active;
+    });
+
+    // Update persistent bottom navigation highlight
+    $$('#bottomNav .dock-btn[data-view]').forEach((btn) => {
+      const active = btn.dataset.view === viewId;
+      btn.classList.toggle('is-active', active);
+      if (active) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+
+    // Scroll newly active view cleanly to top (or align "Now" on Schedule)
+    if (viewId === 'view-schedule') {
+      requestAnimationFrame(() => {
+        if (!state.scheduleAligned) {
+          alignNow(false);
+        } else {
+          const scroller = $('#timelineScroll');
+          if (scroller) scroller.scrollTop = 0;
+        }
+      });
+    } else {
+      const scrollEl = $('.view-scroll', target) || $('#liveChat', target);
+      if (scrollEl) scrollEl.scrollTop = 0;
+    }
   }
 
   const modalState = new WeakMap();
+  let closeBookingSheetFn = null;
 
   function openInPhoneModal(modal, focusTarget = null) {
     if (!modal) return;
@@ -562,23 +566,19 @@
       });
     });
 
-    $$('.phone').forEach((phone) => {
-      phone.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        const openModals = $$('.modal:not([hidden])', phone);
-        if (openModals.length > 0) {
-          event.stopPropagation();
-          closeInPhoneModal(openModals[openModals.length - 1]);
-        }
-      });
-    });
-  }
-
-  function updateStatusbarClock() {
-    const now = new Date();
-    const label = `${((now.getHours() + 11) % 12) + 1}:${String(now.getMinutes()).padStart(2, '0')}`;
-    $$('.status-time').forEach((node) => {
-      node.textContent = label;
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      const openModals = $$('.modal:not([hidden])');
+      if (openModals.length > 0) {
+        event.preventDefault();
+        closeInPhoneModal(openModals[openModals.length - 1]);
+        return;
+      }
+      const bookingOverlay = $('#bookingOverlay');
+      if (bookingOverlay && !bookingOverlay.hidden && typeof closeBookingSheetFn === 'function') {
+        event.preventDefault();
+        closeBookingSheetFn(true);
+      }
     });
   }
 
@@ -586,7 +586,7 @@
      01 · Home (Week Strip, Carry Over, Top 3 Priorities, Progress, Categories)
      ========================================================================== */
 
-  const home = $('#phone-home');
+  const home = $('#view-home');
   const priorityModal = $('#priorityModal');
   const homeSearchModal = $('#homeSearchModal');
 
@@ -985,7 +985,7 @@
             dateKey,
             title: t.title,
             meta: `${dateKey} · ${formatRange12(t.startTime, t.durationMinutes)} · ${t.category}`,
-            targetScreen: 'screen-schedule'
+            targetView: 'view-schedule'
           });
         }
       });
@@ -996,7 +996,7 @@
             dateKey,
             title: p.text,
             meta: `${dateKey} · Top Priority${p.done ? ' · Done' : ''}`,
-            targetScreen: 'screen-home'
+            targetView: 'view-home'
           });
         }
       });
@@ -1009,7 +1009,7 @@
           dateKey: null,
           title: m.title,
           meta: `Yearly Goal · ${m.pct}%`,
-          targetScreen: 'screen-goals'
+          targetView: 'view-goals'
         });
       }
     });
@@ -1036,7 +1036,7 @@
               renderAll();
             }
             closeInPhoneModal(homeSearchModal);
-            goTo(m.targetScreen);
+            switchView(m.targetView);
           }
         }, [
           el('span', { className: 'search-item-title', textContent: m.title }),
@@ -1051,7 +1051,7 @@
      02 · Schedule (24h Timeline, Now Line, Filters, Add/Edit/Toggle/Delete)
      ========================================================================== */
 
-  const schedule = $('#phone-schedule');
+  const schedule = $('#view-schedule');
   const taskModal = $('#taskModal');
   const TIMELINE_TOP = 18;
 
@@ -1283,10 +1283,6 @@
     frag.appendChild(nowLine);
 
     timeline.replaceChildren(frag);
-
-    // Also mirror active date into Screen 04 dimmed backdrop eyebrow
-    const bookingBaseEyebrow = $('#bookingBaseEyebrow');
-    if (bookingBaseEyebrow) bookingBaseEyebrow.textContent = formatEyebrowDate(activeDate);
   }
 
   function openTaskModal(taskId = null, defaultStart = '09:00') {
@@ -1425,7 +1421,7 @@
      03 · Live AI (Cloudflare Worker Proxy + Web Speech API + Clash Detection)
      ========================================================================== */
 
-  const live = $('#phone-live');
+  const live = $('#view-live-ai');
 
   function setVoiceStatus(text, isError = false) {
     const node = $('#liveVoiceStatus', live);
@@ -2385,20 +2381,23 @@
      04 · Future Booking Sheet (Expandable Calendar + Real localStorage Booking)
      ========================================================================== */
 
-  const booking = $('#phone-booking');
+  const booking = $('#bookingOverlay');
   const switchHandlers = new Map();
 
   function initFutureBooking() {
     if (!booking) return;
     const sheet = $('#bookingSheet', booking);
     const dim = $('#bookingDim', booking);
-    const reopen = $('#reopenSheet', booking);
+    const fabBookBtn = $('#fabBookBtn');
+    const bookingToAiBtn = $('#bookingToAiBtn', booking);
     const closeButton = $('#sheetClose', booking);
     const dateValue = $('#dateValue', booking);
     const bookButton = $('#bookBtn', booking);
     const bookLabel = $('#bookBtnText', booking);
     const holdSwitch = $('#holdSwitch', booking);
     const titleInput = $('#bookingTitleInput', booking);
+    let sheetCloseTimer = null;
+    let lastSheetInvoker = null;
 
     function resetBooking() {
       if (!bookButton || !bookButton.classList.contains('is-booked')) return;
@@ -2787,44 +2786,53 @@
       });
     }
 
-    function closeSheet() {
-      if (dateTrigger && dateTrigger.getAttribute('aria-expanded') === 'true') setCalendarOpen(false, { scroll: false });
-      booking.classList.add('is-closed');
-      sheet.setAttribute('aria-hidden', 'true');
-      sheet.inert = true;
-      if (reopen) {
-        reopen.hidden = false;
-        reopen.focus({ preventScroll: true });
-      }
-    }
-
-    function openSheet() {
-      booking.classList.remove('is-closed');
-      sheet.removeAttribute('aria-hidden');
-      sheet.inert = false;
-      if (reopen) reopen.hidden = true;
-      sheet.focus({ preventScroll: true });
-    }
-
-    if (closeButton) closeButton.addEventListener('click', closeSheet);
-    if (dim) dim.addEventListener('click', closeSheet);
-    if (reopen) reopen.addEventListener('click', openSheet);
-    booking.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || booking.classList.contains('is-closed')) return;
-      if (dateTrigger && dateTrigger.getAttribute('aria-expanded') === 'true') {
+    function closeSheet(fromEscape = false) {
+      if (booking.hidden) return;
+      if (fromEscape && dateTrigger && dateTrigger.getAttribute('aria-expanded') === 'true') {
         setCalendarOpen(false, { scroll: false });
         dateTrigger.focus({ preventScroll: true });
         return;
       }
-      closeSheet();
-    });
+      if (dateTrigger && dateTrigger.getAttribute('aria-expanded') === 'true') {
+        setCalendarOpen(false, { scroll: false });
+      }
+      booking.classList.remove('is-open');
+      clearTimeout(sheetCloseTimer);
+      sheetCloseTimer = setTimeout(() => {
+        booking.hidden = true;
+        if (lastSheetInvoker && typeof lastSheetInvoker.focus === 'function') {
+          lastSheetInvoker.focus({ preventScroll: true });
+        }
+      }, reduceMotion ? 0 : 320);
+    }
+
+    function openSheet() {
+      lastSheetInvoker = document.activeElement;
+      clearTimeout(sheetCloseTimer);
+      resetBooking();
+      booking.hidden = false;
+      requestAnimationFrame(() => booking.classList.add('is-open'));
+      if (sheet) sheet.focus({ preventScroll: true });
+    }
+
+    closeBookingSheetFn = closeSheet;
+
+    if (closeButton) closeButton.addEventListener('click', () => closeSheet(false));
+    if (dim) dim.addEventListener('click', () => closeSheet(false));
+    if (fabBookBtn) fabBookBtn.addEventListener('click', openSheet);
+    if (bookingToAiBtn) {
+      bookingToAiBtn.addEventListener('click', () => {
+        closeSheet(false);
+        switchView('view-live-ai');
+      });
+    }
   }
 
   /* ==========================================================================
      05 · Yearly Goals Cascade (Persisted + Push to Active Day's Schedule)
      ========================================================================== */
 
-  const goalsScreen = $('#phone-goals');
+  const goalsScreen = $('#view-goals');
 
   function computeGoalPercent() {
     const g = state.goals;
@@ -3033,7 +3041,7 @@
      06 · Profile, Settings, Analytics, Achievements, Backup & Feedback Webhook
      ========================================================================== */
 
-  const profile = $('#phone-profile');
+  const profile = $('#view-profile');
 
   function computeAnalytics() {
     const today = startOfDay(new Date());
@@ -3159,8 +3167,8 @@
   }
 
   function openAnalyticsModal() {
-    const modal = $('#analyticsModal', profile);
-    const container = $('#analyticsContent', profile);
+    const modal = $('#analyticsModal');
+    const container = $('#analyticsContent');
     if (!modal || !container) return;
     const stats = computeAnalytics();
     const maxCat = Math.max(1, ...Object.values(stats.catCounts));
@@ -3210,8 +3218,8 @@
   }
 
   function openAchievementsModal() {
-    const modal = $('#achievementsModal', profile);
-    const container = $('#achievementsContent', profile);
+    const modal = $('#achievementsModal');
+    const container = $('#achievementsContent');
     if (!modal || !container) return;
     const list = computeAchievements();
     const wrap = el('div', { className: 'achieve-list' });
@@ -3334,15 +3342,15 @@
   /* ---------- Reviews & Feedback (Google Apps Script /exec Webhook) ---------- */
 
   function getSelectedFeedbackRating() {
-    const form = $('#feedbackForm', profile);
+    const form = $('#feedbackForm');
     if (!form) return '';
     const checked = form.querySelector('input[name="rating"]:checked');
     return checked ? checked.value : '';
   }
 
   function updateFeedbackStarsUI(ratingValue) {
-    const starBox = $('#feedbackStarRating', profile);
-    const ratingText = $('#feedbackRatingText', profile);
+    const starBox = $('#feedbackStarRating');
+    const ratingText = $('#feedbackRatingText');
     if (!starBox || !ratingText) return;
     const num = Number(ratingValue);
     const valid = Number.isInteger(num) && num >= 1 && num <= 5;
@@ -3360,8 +3368,8 @@
   }
 
   function updateFeedbackCharCount() {
-    const reviewEl = $('#feedbackReview', profile);
-    const countEl = $('#feedbackReviewCount', profile);
+    const reviewEl = $('#feedbackReview');
+    const countEl = $('#feedbackReviewCount');
     if (!reviewEl || !countEl) return;
     const len = reviewEl.value.length;
     countEl.textContent = `${len} / ${FEEDBACK_REVIEW_MAX}`;
@@ -3369,9 +3377,9 @@
   }
 
   function setFeedbackRatingError(message) {
-    const errEl = $('#feedbackRatingError', profile);
-    const fieldset = $('#feedbackRatingFieldset', profile);
-    const rating1 = $('#feedbackRating1', profile);
+    const errEl = $('#feedbackRatingError');
+    const fieldset = $('#feedbackRatingFieldset');
+    const rating1 = $('#feedbackRating1');
     if (!errEl || !fieldset || !rating1) return;
     if (message) {
       errEl.textContent = message;
@@ -3389,8 +3397,8 @@
   }
 
   function clearFeedbackStatus() {
-    const okEl = $('#feedbackSuccess', profile);
-    const errEl = $('#feedbackError', profile);
+    const okEl = $('#feedbackSuccess');
+    const errEl = $('#feedbackError');
     if (okEl) {
       okEl.textContent = '';
       okEl.hidden = true;
@@ -3403,7 +3411,7 @@
 
   function showFeedbackSuccess(message) {
     clearFeedbackStatus();
-    const okEl = $('#feedbackSuccess', profile);
+    const okEl = $('#feedbackSuccess');
     if (okEl) {
       okEl.textContent = message;
       okEl.hidden = false;
@@ -3412,7 +3420,7 @@
 
   function showFeedbackError(message) {
     clearFeedbackStatus();
-    const errEl = $('#feedbackError', profile);
+    const errEl = $('#feedbackError');
     if (errEl) {
       errEl.textContent = message;
       errEl.hidden = false;
@@ -3420,7 +3428,7 @@
   }
 
   function setFeedbackSubmitting(isSubmitting) {
-    const btn = $('#btnSubmitFeedback', profile);
+    const btn = $('#btnSubmitFeedback');
     if (!btn) return;
     btn.disabled = isSubmitting;
     btn.setAttribute('aria-busy', isSubmitting ? 'true' : 'false');
@@ -3429,22 +3437,22 @@
 
   async function handleFeedbackSubmit(event) {
     event.preventDefault();
-    const form = $('#feedbackForm', profile);
+    const form = $('#feedbackForm');
     if (state.isSubmittingFeedback || !form) return;
 
     clearFeedbackStatus();
     const rating = getSelectedFeedbackRating();
     if (!/^[1-5]$/.test(rating)) {
       setFeedbackRatingError('Please select a rating from 1 to 5 stars.');
-      const r1 = $('#feedbackRating1', profile);
+      const r1 = $('#feedbackRating1');
       if (r1) r1.focus();
       return;
     }
     setFeedbackRatingError('');
 
-    const nameEl = $('#feedbackName', profile);
-    const reviewEl = $('#feedbackReview', profile);
-    const websiteEl = $('#feedbackWebsite', profile);
+    const nameEl = $('#feedbackName');
+    const reviewEl = $('#feedbackReview');
+    const websiteEl = $('#feedbackWebsite');
 
     const name = nameEl ? nameEl.value.trim() : '';
     const review = reviewEl ? reviewEl.value.trim() : '';
@@ -3510,7 +3518,7 @@
         }
         setFeedbackRatingError('');
         showFeedbackSuccess('Thank you! Your feedback has been submitted.');
-        showToast(profile, 'Thank you for your feedback!');
+        showToast('Thank you for your feedback!');
       } else {
         showFeedbackError("We couldn't submit your feedback right now. Please try again in a moment.");
       }
@@ -3535,7 +3543,6 @@
 
   const root = document.documentElement;
   const themeToggle = $('#themeToggle');
-  const themeLabel = $('#themeToggleLabel');
   const themeMeta = $('meta[name="theme-color"]');
   const themeSegButtons = $$('.theme-seg button');
   const systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -3554,9 +3561,8 @@
     const dark = resolved === 'dark';
     root.dataset.theme = resolved;
     root.dataset.themePref = pref;
-    if (themeLabel) themeLabel.textContent = dark ? 'Light' : 'Dark';
     if (themeToggle) themeToggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-    if (themeMeta) themeMeta.setAttribute('content', dark ? '#07070A' : '#ECECF2');
+    if (themeMeta) themeMeta.setAttribute('content', dark ? '#101015' : '#F8F8FB');
     themeSegButtons.forEach((button) => {
       const active = (button.dataset.theme || '').toLowerCase() === pref;
       button.classList.toggle('is-active', active);
@@ -3653,16 +3659,24 @@
   }
 
   function bindEvents() {
-    // Generic board navigation & toast triggers
+    // SPA view navigation & toast triggers
     document.addEventListener('click', (event) => {
-      const origin = event.target.closest('[data-goto]');
-      if (origin) goTo(origin.dataset.goto, origin);
+      const origin = event.target.closest('[data-view]');
+      if (!origin) return;
+      if (origin.id === 'liveBackBtn') {
+        const backTarget = state.previousViewId && state.previousViewId !== 'view-live-ai'
+          ? state.previousViewId
+          : 'view-home';
+        switchView(backTarget);
+        return;
+      }
+      switchView(origin.dataset.view);
     });
 
     document.addEventListener('click', (event) => {
       const origin = event.target.closest('[data-toast]');
       if (!origin) return;
-      showToast(origin.closest('.phone'), origin.dataset.toast);
+      showToast(origin.dataset.toast);
     });
 
     // Generic switches
@@ -3686,24 +3700,8 @@
       const prioAddBtn = $('#prioAddBtn', home);
       if (prioAddBtn) prioAddBtn.addEventListener('click', () => openPriorityModal(null));
 
-      const priorityForm = $('#priorityForm', home);
-      if (priorityForm) priorityForm.addEventListener('submit', handleSavePriority);
-
-      const priorityDeleteBtn = $('#priorityDeleteBtn', home);
-      if (priorityDeleteBtn) {
-        priorityDeleteBtn.addEventListener('click', () => {
-          if (state.editingPriorityId) {
-            const id = state.editingPriorityId;
-            state.editingPriorityId = null;
-            closeInPhoneModal(priorityModal);
-            deletePriority(id);
-          }
-        });
-      }
-
       const searchBtn = $('#homeSearchBtn', home);
-      const searchInput = $('#homeSearchInput', home);
-      const searchForm = $('#homeSearchForm', home);
+      const searchInput = $('#homeSearchInput');
       if (searchBtn) {
         searchBtn.addEventListener('click', () => {
           if (searchInput) searchInput.value = '';
@@ -3711,22 +3709,41 @@
           openInPhoneModal(homeSearchModal, searchInput);
         });
       }
-      if (searchInput) {
-        searchInput.addEventListener('input', () => renderSearchResults(searchInput.value));
-      }
-      if (searchForm) {
-        searchForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          renderSearchResults(searchInput ? searchInput.value : '');
-        });
-      }
 
       $$('[data-cat-jump]', home).forEach((tile) => {
         tile.addEventListener('click', () => {
           state.activeFilter = tile.dataset.catJump || 'all';
           renderSchedule();
-          goTo('screen-schedule');
+          switchView('view-schedule');
         });
+      });
+    }
+
+    // Shared Home modals (mounted on #appShell)
+    const priorityForm = $('#priorityForm');
+    if (priorityForm) priorityForm.addEventListener('submit', handleSavePriority);
+
+    const priorityDeleteBtn = $('#priorityDeleteBtn');
+    if (priorityDeleteBtn) {
+      priorityDeleteBtn.addEventListener('click', () => {
+        if (state.editingPriorityId) {
+          const id = state.editingPriorityId;
+          state.editingPriorityId = null;
+          closeInPhoneModal(priorityModal);
+          deletePriority(id);
+        }
+      });
+    }
+
+    const searchInput = $('#homeSearchInput');
+    const searchForm = $('#homeSearchForm');
+    if (searchInput) {
+      searchInput.addEventListener('input', () => renderSearchResults(searchInput.value));
+    }
+    if (searchForm) {
+      searchForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        renderSearchResults(searchInput ? searchInput.value : '');
       });
     }
 
@@ -3741,21 +3758,22 @@
           renderSchedule();
         });
       });
+    }
 
-      const taskForm = $('#taskForm', schedule);
-      if (taskForm) taskForm.addEventListener('submit', handleSaveTask);
+    // Shared Task modal (mounted on #appShell)
+    const taskForm = $('#taskForm');
+    if (taskForm) taskForm.addEventListener('submit', handleSaveTask);
 
-      const taskDeleteBtn = $('#taskDeleteBtn', schedule);
-      if (taskDeleteBtn) {
-        taskDeleteBtn.addEventListener('click', () => {
-          if (state.editingTaskId) {
-            const id = state.editingTaskId;
-            state.editingTaskId = null;
-            closeInPhoneModal(taskModal);
-            deleteTask(id);
-          }
-        });
-      }
+    const taskDeleteBtn = $('#taskDeleteBtn');
+    if (taskDeleteBtn) {
+      taskDeleteBtn.addEventListener('click', () => {
+        if (state.editingTaskId) {
+          const id = state.editingTaskId;
+          state.editingTaskId = null;
+          closeInPhoneModal(taskModal);
+          deleteTask(id);
+        }
+      });
     }
 
     // 03 · Live AI events
@@ -3791,7 +3809,6 @@
           renderLiveAI();
           renderGoals();
           showToast(
-            live,
             nextSaved
               ? `Goals saved to ${state.goals.title}.`
               : 'Removed from Yearly Goals.'
@@ -3803,7 +3820,7 @@
       const draftList = $('#draftList', live);
       if (draftList) {
         draftList.addEventListener('click', (event) => {
-          if (state.proposal) return; // Handled directly by generated buttons
+          if (state.proposal) return;
           const card = event.target.closest('.draft-card');
           if (!card) return;
           const included = !card.classList.contains('is-on');
@@ -3834,14 +3851,14 @@
         aiPlus.addEventListener('click', () => {
           aiInput.focus();
           if (state.proposal) {
-            showToast(live, 'Type a change to refine the current AI draft.');
+            showToast('Type a change to refine the current AI draft.');
           }
         });
       }
       if (aiMic) aiMic.addEventListener('click', toggleVoiceInput);
     }
 
-    // 04 · Future booking sheet
+    // 04 · Future booking bottom sheet overlay
     initFutureBooking();
 
     // 05 · Yearly goals events
@@ -3884,7 +3901,7 @@
           saveSettings();
           renderProfile();
           renderSchedule();
-          showToast(profile, `Timeline spacing set to ${state.settings.timelineSpacing}.`);
+          showToast(`Timeline spacing set to ${state.settings.timelineSpacing}.`);
         });
       }
 
@@ -3895,18 +3912,18 @@
         switchHandlers.set(sw, (on) => {
           state.settings.reminders[key] = on;
           saveSettings();
-          showToast(profile, `${label} ${on ? 'enabled' : 'paused'}.`);
+          showToast(`${label} ${on ? 'enabled' : 'paused'}.`);
         });
       };
       bindReminder('#remPlanReady', 'planReady', 'Morning plan alert');
       bindReminder('#remNudges', 'nudges', 'Time-block nudges');
       bindReminder('#remEvening', 'eveningReset', 'Evening reset');
 
-      // Profile edit modal
-      const profileEditModal = $('#profileEditModal', profile);
+      // Profile edit triggers
+      const profileEditModal = $('#profileEditModal');
       const openProfileEdit = () => {
-        const nameIn = $('#profileNameInput', profile);
-        const modelIn = $('#profileModelInput', profile);
+        const nameIn = $('#profileNameInput');
+        const modelIn = $('#profileModelInput');
         if (nameIn) nameIn.value = state.settings.userName;
         if (modelIn) modelIn.value = state.model;
         openInPhoneModal(profileEditModal, nameIn);
@@ -3916,46 +3933,14 @@
       if (editIconBtn) editIconBtn.addEventListener('click', openProfileEdit);
       if (editBtn) editBtn.addEventListener('click', openProfileEdit);
 
-      const profileEditForm = $('#profileEditForm', profile);
-      if (profileEditForm) {
-        profileEditForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const nameIn = $('#profileNameInput', profile);
-          const modelIn = $('#profileModelInput', profile);
-          const nextName = nameIn ? nameIn.value.trim().slice(0, 40) : '';
-          const nextModel = modelIn ? modelIn.value.trim() : '';
-          if (nextName) state.settings.userName = nextName;
-          if (nextModel && /^[a-zA-Z0-9._-]+$/.test(nextModel)) {
-            state.model = nextModel;
-            safeSetStorage(STORAGE_KEYS.model, state.model);
-          }
-          saveSettings();
-          closeInPhoneModal(profileEditModal);
-          renderAll();
-          showToast(profile, 'Profile & AI settings saved.');
-        });
-      }
-
-      const resetModelBtn = $('#profileModelResetBtn', profile);
-      if (resetModelBtn) {
-        resetModelBtn.addEventListener('click', () => {
-          state.model = DEFAULT_MODEL;
-          safeSetStorage(STORAGE_KEYS.model, DEFAULT_MODEL);
-          const modelIn = $('#profileModelInput', profile);
-          if (modelIn) modelIn.value = DEFAULT_MODEL;
-          renderProfile();
-          showToast(profile, `Model reset to ${DEFAULT_MODEL}.`);
-        });
-      }
-
-      // Analytics, Achievements, Reviews & Feedback modals
+      // Analytics, Achievements, Reviews & Feedback triggers
       const openAnalyticsBtn = $('#openAnalyticsBtn', profile);
       if (openAnalyticsBtn) openAnalyticsBtn.addEventListener('click', openAnalyticsModal);
 
       const openAchievementsBtn = $('#openAchievementsBtn', profile);
       if (openAchievementsBtn) openAchievementsBtn.addEventListener('click', openAchievementsModal);
 
-      const feedbackModal = $('#feedbackModal', profile);
+      const feedbackModal = $('#feedbackModal');
       const openFeedbackBtn = $('#openFeedbackBtn', profile);
       if (openFeedbackBtn && feedbackModal) {
         openFeedbackBtn.addEventListener('click', () => {
@@ -3963,59 +3948,94 @@
           setFeedbackRatingError('');
           updateFeedbackStarsUI(getSelectedFeedbackRating());
           updateFeedbackCharCount();
-          openInPhoneModal(feedbackModal, $('#feedbackRating1', profile));
+          openInPhoneModal(feedbackModal, $('#feedbackRating1'));
         });
       }
 
-      const feedbackForm = $('#feedbackForm', profile);
-      if (feedbackForm) {
-        feedbackForm.addEventListener('submit', handleFeedbackSubmit);
-        $$('input[name="rating"]', feedbackForm).forEach((radio) => {
-          radio.addEventListener('change', () => {
-            updateFeedbackStarsUI(radio.value);
-            setFeedbackRatingError('');
-            clearFeedbackStatus();
-          });
-        });
-      }
-      const feedbackName = $('#feedbackName', profile);
-      if (feedbackName) {
-        feedbackName.addEventListener('input', () => {
-          const errEl = $('#feedbackError', profile);
-          if (errEl && !errEl.hidden) clearFeedbackStatus();
-        });
-      }
-      const feedbackReview = $('#feedbackReview', profile);
-      if (feedbackReview) {
-        feedbackReview.addEventListener('input', () => {
-          updateFeedbackCharCount();
-          const errEl = $('#feedbackError', profile);
-          if (errEl && !errEl.hidden) clearFeedbackStatus();
-        });
-      }
-
-      // Clear Data modal
-      const clearModal = $('#clearModal', profile);
+      const clearModal = $('#clearModal');
       const clearBtn = $('#clearData', profile);
-      const clearConfirm = $('#clearConfirm', profile);
-      const clearCancel = $('#clearCancel', profile);
+      const clearCancel = $('#clearCancel');
       if (clearBtn && clearModal) {
         clearBtn.addEventListener('click', () => openInPhoneModal(clearModal, clearCancel));
       }
-      if (clearConfirm && clearModal) {
-        clearConfirm.addEventListener('click', () => {
-          state.data = { version: 1, days: {} };
-          state.proposal = null;
-          try {
-            window.localStorage.removeItem(STORAGE_KEYS.data);
-          } catch {
-            // Ignore storage removal error.
-          }
-          closeInPhoneModal(clearModal);
-          renderAll();
-          showToast(profile, 'Device schedule data cleared.');
+    }
+
+    // Shared Profile / Feedback / Clear modals (mounted on #appShell)
+    const profileEditModal = $('#profileEditModal');
+    const profileEditForm = $('#profileEditForm');
+    if (profileEditForm) {
+      profileEditForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nameIn = $('#profileNameInput');
+        const modelIn = $('#profileModelInput');
+        const nextName = nameIn ? nameIn.value.trim().slice(0, 40) : '';
+        const nextModel = modelIn ? modelIn.value.trim() : '';
+        if (nextName) state.settings.userName = nextName;
+        if (nextModel && /^[a-zA-Z0-9._-]+$/.test(nextModel)) {
+          state.model = nextModel;
+          safeSetStorage(STORAGE_KEYS.model, state.model);
+        }
+        saveSettings();
+        closeInPhoneModal(profileEditModal);
+        renderAll();
+        showToast('Profile & AI settings saved.');
+      });
+    }
+
+    const resetModelBtn = $('#profileModelResetBtn');
+    if (resetModelBtn) {
+      resetModelBtn.addEventListener('click', () => {
+        state.model = DEFAULT_MODEL;
+        safeSetStorage(STORAGE_KEYS.model, DEFAULT_MODEL);
+        const modelIn = $('#profileModelInput');
+        if (modelIn) modelIn.value = DEFAULT_MODEL;
+        renderProfile();
+        showToast(`Model reset to ${DEFAULT_MODEL}.`);
+      });
+    }
+
+    const feedbackForm = $('#feedbackForm');
+    if (feedbackForm) {
+      feedbackForm.addEventListener('submit', handleFeedbackSubmit);
+      $$('input[name="rating"]', feedbackForm).forEach((radio) => {
+        radio.addEventListener('change', () => {
+          updateFeedbackStarsUI(radio.value);
+          setFeedbackRatingError('');
+          clearFeedbackStatus();
         });
-      }
+      });
+    }
+    const feedbackName = $('#feedbackName');
+    if (feedbackName) {
+      feedbackName.addEventListener('input', () => {
+        const errEl = $('#feedbackError');
+        if (errEl && !errEl.hidden) clearFeedbackStatus();
+      });
+    }
+    const feedbackReview = $('#feedbackReview');
+    if (feedbackReview) {
+      feedbackReview.addEventListener('input', () => {
+        updateFeedbackCharCount();
+        const errEl = $('#feedbackError');
+        if (errEl && !errEl.hidden) clearFeedbackStatus();
+      });
+    }
+
+    const clearModal = $('#clearModal');
+    const clearConfirm = $('#clearConfirm');
+    if (clearConfirm && clearModal) {
+      clearConfirm.addEventListener('click', () => {
+        state.data = { version: 1, days: {} };
+        state.proposal = null;
+        try {
+          window.localStorage.removeItem(STORAGE_KEYS.data);
+        } catch {
+          // Ignore storage removal error.
+        }
+        closeInPhoneModal(clearModal);
+        renderAll();
+        showToast('Device schedule data cleared.');
+      });
     }
 
     // Theme controls
@@ -4048,28 +4068,10 @@
     loadState();
     paintTheme(themePref);
     bindEvents();
-    updateStatusbarClock();
     renderAll();
-    fitPhones();
-
-    window.addEventListener('resize', fitPhones);
-    window.addEventListener('load', fitPhones);
-    if ('ResizeObserver' in window) {
-      const observer = new ResizeObserver(fitPhones);
-      $$('.screen-card').forEach((card) => observer.observe(card));
-    }
-
-    const initialAlign = () => {
-      if (!state.scheduleAligned) alignNow(false);
-    };
-    requestAnimationFrame(() => setTimeout(initialAlign, 40));
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => setTimeout(initialAlign, 20));
-    }
-    window.addEventListener('load', () => setTimeout(initialAlign, 20));
+    switchView('view-home');
 
     window.setInterval(() => {
-      updateStatusbarClock();
       renderSchedule();
     }, 60000);
 

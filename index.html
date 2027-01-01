@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI Daily Planner — UI System v1.0</title>
-<meta name="description" content="A cohesive six-screen, 9:16 mobile-first PWA design system for AI Daily Planner: Home, Schedule, Live AI, Future Booking, Yearly Goals and Profile.">
-<meta name="theme-color" content="#ECECF2">
+<title>AI Daily Planner</title>
+<meta name="description" content="Mobile-first, offline-capable AI Daily Planner PWA with Top 3 Priorities, 24-hour schedule, Live AI co-planning, future booking, and yearly goal cascade.">
+<meta name="theme-color" content="#F8F8FB">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -70,970 +70,753 @@
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4.2m0 .3c4.6-2.3 8.2 2.3 12.5 0v9.4c-4.3 2.3-7.9-2.3-12.5 0"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.8 5.2 13.6h5.9l-.9 7.6L18.8 10.3h-6z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.6V5M12 19v2.4M2.6 12H5M19 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></symbol>
-  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 19v-3.2M8.6 19v-6.3M13.2 19V8.5M17.8 19V4.6"/></symbol>
-  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.6 13a8 8 0 0 1 10.8 0M9.6 16.3a3.8 3.8 0 0 1 4.8 0"/><circle cx="12" cy="19.2" r="1.1" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.4 14.4A8.7 8.7 0 0 1 9.6 3.6a8.7 8.7 0 1 0 10.8 10.8z"/></symbol>
-  <symbol id="i-battery" viewBox="0 0 26 14"><rect x="1.2" y="1.8" width="20.6" height="10.4" rx="3"/><path d="M24.2 5v4"/><rect x="3.6" y="4.2" width="13.2" height="5.6" rx="1.6" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
-<div class="page">
+<div class="app-shell" id="appShell">
 
-  <header class="board-head">
-    <div class="board-intro">
-      <div class="board-kicker">Design System v1.0 <span>·</span> Mobile-first PWA</div>
-      <h1>AI Daily Planner<span class="accent-dot">.</span></h1>
-      <p class="board-lede">One calm surface for the whole day: bold obsidian anchors, soft bento cards, airy time, and color that always means something.</p>
-    </div>
+  <main class="app-views" id="appViews">
 
-    <aside class="token-sheet" aria-label="Design system tokens">
-      <div class="token-group">
-        <div class="token-label">Core palette</div>
-        <div class="swatches">
-          <span class="swatch"><i class="sw-canvas"></i>Canvas</span>
-          <span class="swatch"><i class="sw-card"></i>Elevated</span>
-          <span class="swatch"><i class="sw-ink"></i>Ink</span>
-          <span class="swatch"><i class="sw-muted"></i>Muted</span>
-          <span class="swatch"><i class="sw-red"></i>Anchor</span>
+    <!-- VIEW 01 · HOME -->
+    <section class="app-view home-screen is-active" id="view-home" aria-label="Home">
+      <div class="view-scroll home-body no-scrollbar">
+        <header class="home-head">
+          <button class="avatar-btn" type="button" data-view="view-profile" aria-label="Open profile">
+            <img src="./assets/avatar.jpg" alt="Profile avatar">
+          </button>
+          <div class="home-greet">
+            <h1 id="homeGreeting">Hello, Gideon</h1>
+            <div class="home-date" id="homeDate">Today</div>
+          </div>
+          <div class="home-head-actions">
+            <button class="icon-btn home-theme-btn" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Toggle theme">
+              <svg class="ic t-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+              <svg class="ic t-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+            </button>
+            <button class="icon-btn home-search" id="homeSearchBtn" type="button" aria-label="Search tasks, notes and goals">
+              <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="week-strip" id="weekStrip" role="group" aria-label="Current week">
+          <button class="day" type="button"><span class="dow">M</span><span class="dom">1</span></button>
+          <button class="day" type="button"><span class="dow">T</span><span class="dom">2</span></button>
+          <button class="day" type="button"><span class="dow">W</span><span class="dom">3</span></button>
+          <button class="day is-today" type="button" aria-current="date"><span class="dow">T</span><span class="dom">4</span></button>
+          <button class="day" type="button"><span class="dow">F</span><span class="dom">5</span></button>
+          <button class="day" type="button"><span class="dow">S</span><span class="dom">6</span></button>
+          <button class="day" type="button"><span class="dow">S</span><span class="dom">7</span></button>
+        </div>
+
+        <section class="ready-banner" aria-label="Daily Plan Ready — Let AI arrange your day">
+          <h2 class="ready-title">Daily Plan Ready <span>— Let AI arrange<br>your day</span></h2>
+          <img class="ready-art" src="./assets/hero-art.png" alt="" width="440" height="440" aria-hidden="true" decoding="async">
+          <div class="ready-actions">
+            <button class="ready-btn ready-btn--ai" type="button" data-view="view-live-ai">
+              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-sparkle"/></svg>
+              <span>Open Live AI</span>
+            </button>
+            <button class="ready-btn" id="carryBtn" type="button">
+              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-restore"/></svg>
+              <span>Carry over unfinished</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="bento">
+          <section class="card priorities" aria-labelledby="prioTitle">
+            <div class="card-head">
+              <h2 id="prioTitle">Top 3 Priorities</h2>
+              <div class="prio-head-right">
+                <span class="count-pill" id="prioCount" aria-live="polite">0/3</span>
+                <button class="prio-add-btn" id="prioAddBtn" type="button" aria-label="Add a priority" title="Add a priority">
+                  <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="prio-list" id="prioList"></div>
+          </section>
+
+          <div class="bento-side">
+            <section class="card progress-card" id="progressCard" aria-label="Daily Progress: 0 percent">
+              <div class="ring-wrap">
+                <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+                  <circle class="ring-track" cx="50" cy="50" r="40"/>
+                  <circle class="ring-fill" id="ringFill" cx="50" cy="50" r="40"/>
+                </svg>
+                <span class="ring-num" id="ringNum">0<span>%</span></span>
+              </div>
+              <div class="progress-label">Daily Progress</div>
+              <div class="progress-sub" id="progressSub">0 of 0 done</div>
+            </section>
+
+            <section class="card cats" aria-label="Tasks by category">
+              <button class="cat-tile work" type="button" data-cat-jump="work"><span class="cat-name"><i class="cat-dot"></i>Work</span><b class="cat-count" id="catCountWork">0</b></button>
+              <button class="cat-tile learning" type="button" data-cat-jump="learning"><span class="cat-name"><i class="cat-dot"></i>Learning</span><b class="cat-count" id="catCountLearning">0</b></button>
+              <button class="cat-tile creative" type="button" data-cat-jump="creative"><span class="cat-name"><i class="cat-dot"></i>Creative</span><b class="cat-count" id="catCountCreative">0</b></button>
+              <button class="cat-tile personal" type="button" data-cat-jump="personal"><span class="cat-name"><i class="cat-dot"></i>Personal</span><b class="cat-count" id="catCountPersonal">0</b></button>
+            </section>
+          </div>
         </div>
       </div>
-      <div class="token-group">
-        <div class="token-label">Category semantics</div>
-        <div class="cat-token-row">
-          <span class="cat-token work"><i></i>Work</span>
-          <span class="cat-token learning"><i></i>Learning</span>
-          <span class="cat-token creative"><i></i>Creative</span>
-          <span class="cat-token personal"><i></i>Personal</span>
-          <span class="cat-token danger"><i></i>Alert</span>
-        </div>
-      </div>
-      <div class="token-group type-group">
-        <div class="token-label">Typography</div>
-        <div class="type-row">
-          <span class="type-aa">Aa</span>
-          <span><b>Manrope 700–800</b> for headings &amp; numbers<br><b>Inter 400–700</b> for interface &amp; body copy</span>
-        </div>
-      </div>
-    </aside>
-  </header>
+    </section>
 
-  <div class="nav-shell">
-    <nav class="screen-nav" aria-label="Screen index">
-      <button type="button" data-goto="screen-home"><span>01</span>Home</button>
-      <button type="button" data-goto="screen-schedule"><span>02</span>Schedule</button>
-      <button type="button" data-goto="screen-live"><span>03</span>Live AI</button>
-      <button type="button" data-goto="screen-booking"><span>04</span>Future booking</button>
-      <button type="button" data-goto="screen-goals"><span>05</span>Yearly goals</button>
-      <button type="button" data-goto="screen-profile"><span>06</span>Profile</button>
-      <span class="nav-hint">Tap around — the screens are interactive</span>
-      <button type="button" class="theme-toggle" id="themeToggle" aria-label="Switch to dark theme">
-        <svg class="ic t-sun" aria-hidden="true"><use href="#i-sun"/></svg>
-        <svg class="ic t-moon" aria-hidden="true"><use href="#i-moon"/></svg>
-        <span id="themeToggleLabel">Dark</span>
-      </button>
+    <!-- VIEW 02 · SCHEDULE -->
+    <section class="app-view schedule-screen" id="view-schedule" aria-label="Today's Schedule" hidden>
+      <div class="sched-top">
+        <div class="head-row">
+          <div class="head-copy">
+            <div class="eyebrow" id="schedEyebrow">Today</div>
+            <h1 id="schedTitle">Today&apos;s Schedule</h1>
+          </div>
+          <div class="sched-head-actions">
+            <button class="icon-btn" type="button" data-view="view-live-ai" aria-label="Plan with Live AI" title="Live AI">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-sparkle"/></svg>
+            </button>
+            <button class="jump-btn" id="jumpNow" type="button">
+              <svg class="ic"><use href="#i-locate"/></svg>Now
+            </button>
+          </div>
+        </div>
+        <div class="filter-row no-scrollbar" role="group" aria-label="Filter schedule by category">
+          <button class="chip is-active" type="button" data-filter="all" aria-pressed="true">All</button>
+          <button class="chip" type="button" data-filter="work" aria-pressed="false"><i class="cat-dot work"></i>Work</button>
+          <button class="chip" type="button" data-filter="learning" aria-pressed="false"><i class="cat-dot learning"></i>Learning</button>
+          <button class="chip" type="button" data-filter="creative" aria-pressed="false"><i class="cat-dot creative"></i>Creative</button>
+          <button class="chip" type="button" data-filter="personal" aria-pressed="false"><i class="cat-dot personal"></i>Personal</button>
+        </div>
+      </div>
+
+      <div class="timeline-scroll no-scrollbar" id="timelineScroll" tabindex="0" aria-label="Timeline from 12 AM to 11 PM">
+        <div class="timeline" id="timeline"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 03 · LIVE AI -->
+    <section class="app-view live-screen" id="view-live-ai" aria-label="Live AI" hidden>
+      <div class="live-top">
+        <div class="head-row">
+          <div class="head-left-group">
+            <button class="icon-btn" id="liveBackBtn" type="button" data-view="view-home" aria-label="Back to Home">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg>
+            </button>
+            <div class="head-copy">
+              <div class="eyebrow" id="liveEyebrow">Co-planning · Today</div>
+              <h1>Live AI</h1>
+            </div>
+          </div>
+          <span class="live-pill" id="livePill"><span class="pulse-dot" aria-hidden="true"></span><span id="livePillText">Live</span></span>
+        </div>
+
+        <div class="fw-row no-scrollbar" role="group" aria-label="Planning framework">
+          <button class="fw-pill" type="button" data-fw="freeform" aria-pressed="false">Freeform</button>
+          <button class="fw-pill" type="button" data-fw="okrs" aria-pressed="false">OKRs</button>
+          <button class="fw-pill is-active" type="button" data-fw="12week" aria-pressed="true">12-Week Year</button>
+          <button class="fw-pill" type="button" data-fw="timeblocking" aria-pressed="false">Time-Blocking</button>
+        </div>
+        <p class="fw-hint" id="fwHint">Pacing goals into 12-week sprints.</p>
+      </div>
+
+      <div class="live-chat no-scrollbar" id="liveChat">
+        <div class="user-bubble" id="liveUserBubble">Turn this keynote into a calm, realistic day. Protect my morning focus.</div>
+
+        <div class="video-chip" id="videoChip">
+          <div class="video-thumb">
+            <img src="./assets/keynote.jpg" alt="Keynote stage with three goal cards on the screen">
+            <span class="play-badge" aria-hidden="true"><svg class="ic"><use href="#i-play"/></svg></span>
+          </div>
+          <div class="video-copy">
+            <div class="video-name">Keynote_clip.mp4</div>
+            <div class="video-meta" id="videoMeta">3 goals extracted</div>
+          </div>
+          <button class="save-goals" id="saveGoals" type="button" aria-pressed="false">
+            <svg class="ic"><use href="#i-save"/></svg><span>Save to Goals</span>
+          </button>
+        </div>
+
+        <div class="ai-notice" id="liveVoiceStatus" role="status" aria-live="polite" hidden></div>
+        <div class="ai-notice ai-notice--error" id="liveAiError" role="alert" hidden></div>
+
+        <div class="ai-prio-box" id="livePrioBox" hidden></div>
+
+        <div class="ai-label"><svg class="ic"><use href="#i-sparkle"/></svg><span id="aiLabelText">Drafted from your 3 goals</span></div>
+
+        <div class="draft-list" id="draftList">
+          <button class="draft-card work is-on" type="button" aria-pressed="true" data-sample-title="Polish onboarding copy" data-sample-start="09:00" data-sample-dur="60" data-sample-cat="Work">
+            <span class="cat-icon-tile"><svg class="ic"><use href="#i-briefcase"/></svg></span>
+            <span class="draft-copy">
+              <span class="draft-title">Polish onboarding copy</span>
+              <span class="draft-meta"><i class="cat-dot"></i><b class="cat-text">Work</b><span>9:00 – 10:00 AM · 60 min</span></span>
+            </span>
+            <span class="draft-check" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span>
+          </button>
+
+          <button class="draft-card learning is-on" type="button" aria-pressed="true" data-sample-title="Review AI schedule drafts" data-sample-start="10:15" data-sample-dur="45" data-sample-cat="Learning">
+            <span class="cat-icon-tile"><svg class="ic"><use href="#i-book"/></svg></span>
+            <span class="draft-copy">
+              <span class="draft-title">Review AI schedule drafts</span>
+              <span class="draft-meta"><i class="cat-dot"></i><b class="cat-text">Learning</b><span>10:15 – 11:00 AM · 45 min</span></span>
+            </span>
+            <span class="draft-check" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span>
+          </button>
+
+          <button class="draft-card creative is-on" type="button" aria-pressed="true" data-sample-title="Record launch teaser" data-sample-start="11:15" data-sample-dur="45" data-sample-cat="Creative">
+            <span class="cat-icon-tile"><svg class="ic"><use href="#i-pen"/></svg></span>
+            <span class="draft-copy">
+              <span class="draft-title">Record launch teaser</span>
+              <span class="draft-meta"><i class="cat-dot"></i><b class="cat-text">Creative</b><span>11:15 AM – 12:00 PM · 45 min</span></span>
+            </span>
+            <span class="draft-check" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span>
+          </button>
+        </div>
+
+        <button class="apply-btn" id="applyDrafts" type="button">
+          <svg class="ic"><use href="#i-calendar-plus"/></svg><span>Apply to Today&apos;s Schedule</span>
+        </button>
+      </div>
+
+      <div class="ai-dock">
+        <button class="ai-plus" id="aiPlus" type="button" aria-label="Add a note or refine draft"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+        <div class="ai-input-wrap">
+          <input class="ai-input" id="aiInput" type="text" placeholder="Text or voice…" aria-label="Message Live AI" autocomplete="off" enterkeyhint="send">
+          <button class="ai-mic" id="aiMic" type="button" aria-label="Start voice input" aria-pressed="false"><svg class="ic ic-sm"><use href="#i-mic"/></svg></button>
+        </div>
+        <button class="ai-generate" id="aiGenerate" type="button">Generate Plan</button>
+      </div>
+    </section>
+
+    <!-- VIEW 04 · YEARLY GOALS CASCADE -->
+    <section class="app-view goals-screen" id="view-goals" aria-label="Yearly Goals" hidden>
+      <div class="view-scroll goals-main no-scrollbar">
+        <header class="goals-head">
+          <button class="icon-btn" type="button" data-view="view-home" aria-label="Back to Home"><svg class="ic ic-sm"><use href="#i-chevron-left"/></svg></button>
+          <div class="head-copy">
+            <div class="eyebrow">2027 · Goal cascade</div>
+            <h1>Yearly Goals</h1>
+          </div>
+          <span class="year-pill" id="goalYearPill">2027</span>
+        </header>
+
+        <section class="card goal-hero" aria-labelledby="goalTitle">
+          <div class="goal-top">
+            <span class="mini-label">Yearly goal</span>
+            <span class="status-pill"><i aria-hidden="true"></i>On track</span>
+          </div>
+          <div class="goal-title-row">
+            <h2 id="goalTitle">Launch AI Planner v1</h2>
+            <span class="goal-pct" id="goalPct" aria-label="62 percent complete">62<span>%</span></span>
+          </div>
+          <div class="bar" id="goalBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Yearly goal progress"><span class="bar-fill" id="goalBarFill"></span></div>
+          <div class="goal-meta"><span id="goalTarget">Target · 19 Jan 2027</span><span id="goalRemaining">38% to go</span></div>
+        </section>
+
+        <div class="cascade">
+          <section class="card acc work is-open" data-acc>
+            <button class="acc-head" type="button" aria-expanded="true" aria-controls="acc-monthly">
+              <span class="acc-icon"><svg class="ic"><use href="#i-flag"/></svg></span>
+              <span class="acc-title">Monthly Milestones</span>
+              <span class="acc-meta" id="monthlyMeta">1 of 2</span>
+              <svg class="ic ic-sm acc-chev"><use href="#i-chevron-down"/></svg>
+            </button>
+            <div class="acc-body" id="acc-monthly">
+              <div id="monthlyList"></div>
+            </div>
+          </section>
+
+          <section class="card acc learning is-open" data-acc>
+            <button class="acc-head" type="button" aria-expanded="true" aria-controls="acc-weekly">
+              <span class="acc-icon"><svg class="ic"><use href="#i-bolt"/></svg></span>
+              <span class="acc-title">Weekly Sprints</span>
+              <span class="acc-meta" id="weeklyMeta">Sprint 04</span>
+              <svg class="ic ic-sm acc-chev"><use href="#i-chevron-down"/></svg>
+            </button>
+            <div class="acc-body" id="acc-weekly">
+              <div id="weeklyList"></div>
+            </div>
+          </section>
+
+          <section class="card acc creative is-open" data-acc>
+            <button class="acc-head" type="button" aria-expanded="true" aria-controls="acc-today">
+              <span class="acc-icon"><svg class="ic"><use href="#i-sun"/></svg></span>
+              <span class="acc-title">Today&apos;s Tasks</span>
+              <span class="acc-meta" id="todayMeta">1 of 2 ready</span>
+              <svg class="ic ic-sm acc-chev"><use href="#i-chevron-down"/></svg>
+            </button>
+            <div class="acc-body" id="acc-today">
+              <div class="today-grid" id="todayGrid"></div>
+              <button class="push-btn" id="pushBtn" type="button">
+                <span id="pushBtnText">Push to Schedule</span>
+                <svg class="ic"><use href="#i-arrow-right"/></svg>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 05 · PROFILE & SETTINGS -->
+    <section class="app-view profile-screen" id="view-profile" aria-label="Profile and Settings" hidden>
+      <div class="view-scroll profile-main no-scrollbar" id="profileMain">
+        <header class="profile-head">
+          <div>
+            <div class="eyebrow">Your space</div>
+            <h1>Profile &amp; Settings</h1>
+          </div>
+          <button class="icon-btn" id="editProfileIconBtn" type="button" aria-label="Edit profile"><svg class="ic ic-sm"><use href="#i-pen"/></svg></button>
+        </header>
+
+        <section class="card account-card" aria-labelledby="acctTitle">
+          <div class="set-head">
+            <span class="set-icon"><svg class="ic"><use href="#i-user"/></svg></span>
+            <h2 id="acctTitle">Account &amp; Sync</h2>
+          </div>
+          <div class="acct-row">
+            <div class="acct-avatar"><img src="./assets/avatar.jpg" alt=""></div>
+            <div class="acct-copy">
+              <h3 id="acctName">Gideon</h3>
+              <p id="acctSub">Personal planner</p>
+            </div>
+            <button class="ghost-pill" id="editProfileBtn" type="button">Edit</button>
+          </div>
+          <div class="sync-row">
+            <div class="sync-copy">
+              <div class="sync-line" id="pwaSyncLine"><span class="sync-dot" aria-hidden="true"></span><span>Saved on this device · Offline ready</span></div>
+              <div class="sync-meta" id="syncMeta">Saved locally · Export anytime</div>
+            </div>
+            <button class="drive-btn" id="backupBtn" type="button"><svg class="ic ic-xs"><use href="#i-cloud"/></svg><span>Back up now</span></button>
+          </div>
+        </section>
+
+        <section class="card list-card" aria-label="Your planner">
+          <button class="list-row" type="button" data-view="view-live-ai">
+            <span class="list-icon danger"><svg class="ic"><use href="#i-sparkle"/></svg></span>
+            <span class="list-name">Live AI Co-Planner</span>
+            <span class="list-val">Open</span>
+            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+          </button>
+          <button class="list-row" type="button" data-view="view-goals">
+            <span class="list-icon work"><svg class="ic"><use href="#i-target"/></svg></span>
+            <span class="list-name">Goals</span>
+            <span class="list-val" id="profileGoalsVal">62%</span>
+            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+          </button>
+          <button class="list-row" id="openAnalyticsBtn" type="button">
+            <span class="list-icon learning"><svg class="ic"><use href="#i-chart"/></svg></span>
+            <span class="list-name">Statistics &amp; Analytics</span>
+            <span class="list-val" id="profileAnalyticsVal">This week</span>
+            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+          </button>
+          <button class="list-row" id="openAchievementsBtn" type="button">
+            <span class="list-icon creative"><svg class="ic"><use href="#i-award"/></svg></span>
+            <span class="list-name">Achievements</span>
+            <span class="list-val" id="profileAchieveVal">0</span>
+            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+          </button>
+          <button class="list-row" id="openFeedbackBtn" type="button">
+            <span class="list-icon personal"><svg class="ic"><use href="#i-message"/></svg></span>
+            <span class="list-name">Reviews &amp; Feedback</span>
+            <span class="list-val">Rate app</span>
+            <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+          </button>
+        </section>
+
+        <section class="card settings-card" aria-labelledby="remTitle">
+          <div class="set-head">
+            <span class="set-icon"><svg class="ic"><use href="#i-bell"/></svg></span>
+            <h2 id="remTitle">Reminders &amp; Alerts</h2>
+          </div>
+          <div class="toggle-row">
+            <div><div class="toggle-title">Plan is ready</div><div class="toggle-sub">7:30 AM</div></div>
+            <button class="switch is-on" id="remPlanReady" type="button" role="switch" aria-checked="true" aria-label="Plan is ready reminder"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="toggle-title">Time-block nudges</div><div class="toggle-sub">10 min before</div></div>
+            <button class="switch is-on" id="remNudges" type="button" role="switch" aria-checked="true" aria-label="Time-block nudges"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="toggle-title">Evening reset</div><div class="toggle-sub">9:30 PM</div></div>
+            <button class="switch" id="remEvening" type="button" role="switch" aria-checked="false" aria-label="Evening reset reminder"><span></span></button>
+          </div>
+        </section>
+
+        <section class="card settings-card" aria-labelledby="appTitle">
+          <div class="set-head">
+            <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
+            <h2 id="appTitle">Appearance</h2>
+          </div>
+          <div class="segmented theme-seg" role="group" aria-label="Theme">
+            <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
+            <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
+            <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
+          </div>
+          <button class="spacing-row" id="spacingRow" type="button" aria-label="Change timeline spacing">
+            <span id="spacingText">Timeline spacing: <b>Airy</b></span>
+            <svg class="ic"><use href="#i-chevron-right"/></svg>
+          </button>
+        </section>
+
+        <section class="card settings-card" aria-labelledby="recTitle">
+          <div class="set-head">
+            <span class="set-icon"><svg class="ic"><use href="#i-shield"/></svg></span>
+            <h2 id="recTitle">Recovery &amp; Data</h2>
+          </div>
+          <div class="data-list">
+            <button class="data-row" id="installPwaRow" type="button" hidden>
+              <span class="data-icon"><svg class="ic"><use href="#i-sparkle"/></svg></span>
+              <span>Install app on this device</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="data-row" id="saveBackup" type="button">
+              <span class="data-icon"><svg class="ic"><use href="#i-download"/></svg></span>
+              <span>Save a backup file</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="data-row" id="restoreBackup" type="button">
+              <span class="data-icon"><svg class="ic"><use href="#i-restore"/></svg></span>
+              <span>Restore from backup</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <input type="file" id="importFileInput" accept="application/json,.json" hidden>
+            <button class="data-row is-danger" id="clearData" type="button">
+              <span class="data-icon"><svg class="ic"><use href="#i-trash"/></svg></span>
+              <span>Clear device data</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PERSISTENT BOTTOM NAVIGATION BAR -->
+  <div class="dock-area" id="bottomNavArea">
+    <nav class="dock" id="bottomNav" aria-label="Primary navigation">
+      <button class="dock-btn is-active" type="button" data-view="view-home" aria-label="Home" aria-current="page"><svg class="ic"><use href="#i-home"/></svg></button>
+      <button class="dock-btn" type="button" data-view="view-schedule" aria-label="Schedule"><svg class="ic"><use href="#i-clock"/></svg></button>
+      <button class="dock-plus" id="fabBookBtn" type="button" aria-label="Book for a future day" aria-haspopup="dialog" aria-controls="bookingSheet"><svg class="ic"><use href="#i-plus"/></svg></button>
+      <button class="dock-btn" type="button" data-view="view-goals" aria-label="Yearly goals"><svg class="ic"><use href="#i-chart"/></svg></button>
+      <button class="dock-btn" type="button" data-view="view-profile" aria-label="Profile and settings"><svg class="ic"><use href="#i-user"/></svg></button>
     </nav>
   </div>
 
-  <main class="gallery">
+  <!-- SLIDE-UP BOTTOM SHEET OVERLAY · BOOK FOR A FUTURE DAY -->
+  <div class="booking-overlay" id="bookingOverlay" hidden>
+    <div class="booking-dim" id="bookingDim" aria-hidden="true"></div>
 
-    <!-- 01 · HOME -->
-    <figure class="screen-card" id="screen-home" style="--i:0">
-      <figcaption class="screen-cap">
-        <div class="cap-top"><span class="cap-index">01</span><h2>Home</h2><span class="cap-tag">Plan at a glance</span></div>
-        <p>Avatar, greeting and search row, compact week strip, a full-bleed AI hero banner, then a two-column bento of priorities, progress and category balance.</p>
-      </figcaption>
-      <div class="phone-scaler">
-        <div class="phone home-screen" id="phone-home" aria-label="Home screen">
-          <div class="statusbar" aria-hidden="true">
-            <span class="status-time">9:41</span>
-            <span class="status-icons">
-              <svg class="ic ic-signal"><use href="#i-signal"/></svg>
-              <svg class="ic ic-wifi"><use href="#i-wifi"/></svg>
-              <svg class="ic ic-battery"><use href="#i-battery"/></svg>
-            </span>
-          </div>
-
-          <div class="home-body">
-            <header class="home-head">
-              <button class="avatar-btn" type="button" data-goto="screen-profile" aria-label="Open profile">
-                <img src="./assets/avatar.jpg" alt="Profile avatar">
-              </button>
-              <div class="home-greet">
-                <h1 id="homeGreeting">Hello, Gideon</h1>
-                <div class="home-date" id="homeDate">Today</div>
-              </div>
-              <button class="icon-btn home-search" id="homeSearchBtn" type="button" aria-label="Search tasks, notes and goals">
-                <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-              </button>
-            </header>
-
-            <div class="week-strip" id="weekStrip" role="group" aria-label="Current week">
-              <button class="day" type="button"><span class="dow">M</span><span class="dom">1</span></button>
-              <button class="day" type="button"><span class="dow">T</span><span class="dom">2</span></button>
-              <button class="day" type="button"><span class="dow">W</span><span class="dom">3</span></button>
-              <button class="day is-today" type="button" aria-current="date"><span class="dow">T</span><span class="dom">4</span></button>
-              <button class="day" type="button"><span class="dow">F</span><span class="dom">5</span></button>
-              <button class="day" type="button"><span class="dow">S</span><span class="dom">6</span></button>
-              <button class="day" type="button"><span class="dow">S</span><span class="dom">7</span></button>
-            </div>
-
-            <section class="ready-banner" aria-label="Daily Plan Ready — Let AI arrange your day">
-              <h2 class="ready-title">Daily Plan Ready <span>— Let AI arrange<br>your day</span></h2>
-              <img class="ready-art" src="./assets/hero-art.png" alt="" width="440" height="440" aria-hidden="true" decoding="async">
-              <button class="ready-btn" id="carryBtn" type="button">
-                <svg class="ic ic-xs" aria-hidden="true"><use href="#i-restore"/></svg>
-                <span>Carry over unfinished</span>
-              </button>
-            </section>
-
-            <div class="bento">
-              <section class="card priorities" aria-labelledby="prioTitle">
-                <div class="card-head">
-                  <h2 id="prioTitle">Top 3 Priorities</h2>
-                  <div class="prio-head-right">
-                    <span class="count-pill" id="prioCount" aria-live="polite">0/3</span>
-                    <button class="prio-add-btn" id="prioAddBtn" type="button" aria-label="Add a priority" title="Add a priority">
-                      <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
-                    </button>
-                  </div>
-                </div>
-                <div class="prio-list" id="prioList"></div>
-              </section>
-
-              <div class="bento-side">
-                <section class="card progress-card" id="progressCard" aria-label="Daily Progress: 0 percent">
-                  <div class="ring-wrap">
-                    <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
-                      <circle class="ring-track" cx="50" cy="50" r="40"/>
-                      <circle class="ring-fill" id="ringFill" cx="50" cy="50" r="40"/>
-                    </svg>
-                    <span class="ring-num" id="ringNum">0<span>%</span></span>
-                  </div>
-                  <div class="progress-label">Daily Progress</div>
-                  <div class="progress-sub" id="progressSub">0 of 0 done</div>
-                </section>
-
-                <section class="card cats" aria-label="Tasks by category">
-                  <button class="cat-tile work" type="button" data-cat-jump="work"><span class="cat-name"><i class="cat-dot"></i>Work</span><b class="cat-count" id="catCountWork">0</b></button>
-                  <button class="cat-tile learning" type="button" data-cat-jump="learning"><span class="cat-name"><i class="cat-dot"></i>Learning</span><b class="cat-count" id="catCountLearning">0</b></button>
-                  <button class="cat-tile creative" type="button" data-cat-jump="creative"><span class="cat-name"><i class="cat-dot"></i>Creative</span><b class="cat-count" id="catCountCreative">0</b></button>
-                  <button class="cat-tile personal" type="button" data-cat-jump="personal"><span class="cat-name"><i class="cat-dot"></i>Personal</span><b class="cat-count" id="catCountPersonal">0</b></button>
-                </section>
-              </div>
-            </div>
-          </div>
-
-          <div class="dock-area">
-            <nav class="dock" aria-label="Primary">
-              <button class="dock-btn is-active" type="button" data-goto="screen-home" aria-label="Home" aria-current="page"><svg class="ic"><use href="#i-home"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-schedule" aria-label="Schedule"><svg class="ic"><use href="#i-clock"/></svg></button>
-              <button class="dock-plus" type="button" data-goto="screen-live" aria-label="Add a schedule with Live AI"><svg class="ic"><use href="#i-plus"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-goals" aria-label="Analytics and goals"><svg class="ic"><use href="#i-chart"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-profile" aria-label="Profile"><svg class="ic"><use href="#i-user"/></svg></button>
-            </nav>
-          </div>
-
-          <!-- Priority Add/Edit Modal -->
-          <div class="modal" id="priorityModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Close priority dialog"></button>
-            <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="priorityModalTitle">
-              <div class="modal-head-row">
-                <h3 id="priorityModalTitle">Add Priority</h3>
-                <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-              </div>
-              <form class="modal-form" id="priorityForm" novalidate>
-                <div class="modal-field">
-                  <label for="priorityTextInput">Priority outcome</label>
-                  <input class="modal-input" id="priorityTextInput" name="priority" type="text" maxlength="120" placeholder="What matters most today?" required autocomplete="off">
-                </div>
-                <div class="modal-status modal-status--error" id="priorityFormError" role="alert" hidden></div>
-                <div class="modal-actions">
-                  <button class="modal-cancel" type="button" data-modal-close>Cancel</button>
-                  <button class="modal-primary" type="submit" id="prioritySaveBtn">Save</button>
-                </div>
-                <button class="modal-danger-link" id="priorityDeleteBtn" type="button" hidden>Delete priority</button>
-              </form>
-            </div>
-          </div>
-
-          <!-- Quick Search Modal -->
-          <div class="modal" id="homeSearchModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Close search"></button>
-            <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="searchModalTitle">
-              <div class="modal-head-row">
-                <h3 id="searchModalTitle">Search Planner</h3>
-                <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-              </div>
-              <search>
-                <form class="modal-form" id="homeSearchForm" role="search">
-                  <div class="modal-field">
-                    <label for="homeSearchInput">Tasks, priorities &amp; goals</label>
-                    <input class="modal-input" id="homeSearchInput" name="q" type="search" placeholder="Search saved plans..." autocomplete="off" autocorrect="off" spellcheck="false">
-                  </div>
-                </form>
-              </search>
-              <div class="modal-scroll no-scrollbar" id="homeSearchResults"></div>
-            </div>
-          </div>
-
-          <div class="toast" role="status" aria-live="polite"></div>
+    <section class="sheet" id="bookingSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="sheet-head">
+        <h2 id="sheetTitle">Book for a Future Day</h2>
+        <div class="sheet-head-right">
+          <button class="sheet-ai-pill" id="bookingToAiBtn" type="button">
+            <svg class="ic ic-xs" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Live AI</span>
+          </button>
+          <button class="icon-btn" id="sheetClose" type="button" aria-label="Close booking sheet"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
         </div>
-      </div>
-    </figure>
+      </header>
 
-    <!-- 02 · SCHEDULE -->
-    <figure class="screen-card" id="screen-schedule" style="--i:1">
-      <figcaption class="screen-cap">
-        <div class="cap-top"><span class="cap-index">02</span><h2>Schedule</h2><span class="cap-tag">Airy timeline</span></div>
-        <p>A 12 AM–11 PM day with no calendar grid: filter pills, generous breathing room, rounded category blocks and a clear “Now” marker.</p>
-      </figcaption>
-      <div class="phone-scaler">
-        <div class="phone schedule-screen" id="phone-schedule" aria-label="Today's Schedule screen">
-          <div class="statusbar" aria-hidden="true">
-            <span class="status-time">9:41</span>
-            <span class="status-icons">
-              <svg class="ic ic-signal"><use href="#i-signal"/></svg>
-              <svg class="ic ic-wifi"><use href="#i-wifi"/></svg>
-              <svg class="ic ic-battery"><use href="#i-battery"/></svg>
-            </span>
-          </div>
-
-          <div class="sched-top">
-            <div class="head-row">
-              <div class="head-copy">
-                <div class="eyebrow" id="schedEyebrow">Today</div>
-                <h1 id="schedTitle">Today&apos;s Schedule</h1>
-              </div>
-              <button class="jump-btn" id="jumpNow" type="button">
-                <svg class="ic"><use href="#i-locate"/></svg>Jump to Now
-              </button>
-            </div>
-            <div class="filter-row no-scrollbar" role="group" aria-label="Filter schedule by category">
-              <button class="chip is-active" type="button" data-filter="all" aria-pressed="true">All</button>
-              <button class="chip" type="button" data-filter="work" aria-pressed="false"><i class="cat-dot work"></i>Work</button>
-              <button class="chip" type="button" data-filter="learning" aria-pressed="false"><i class="cat-dot learning"></i>Learning</button>
-              <button class="chip" type="button" data-filter="creative" aria-pressed="false"><i class="cat-dot creative"></i>Creative</button>
-              <button class="chip" type="button" data-filter="personal" aria-pressed="false"><i class="cat-dot personal"></i>Personal</button>
-            </div>
-          </div>
-
-          <div class="timeline-scroll no-scrollbar" id="timelineScroll" tabindex="0" aria-label="Timeline from 12 AM to 11 PM">
-            <div class="timeline" id="timeline"></div>
-          </div>
-
-          <div class="dock-area">
-            <nav class="dock" aria-label="Primary">
-              <button class="dock-btn" type="button" data-goto="screen-home" aria-label="Home"><svg class="ic"><use href="#i-home"/></svg></button>
-              <button class="dock-btn is-active" type="button" data-goto="screen-schedule" aria-label="Schedule" aria-current="page"><svg class="ic"><use href="#i-clock"/></svg></button>
-              <button class="dock-plus" type="button" data-goto="screen-live" aria-label="Add a schedule with Live AI"><svg class="ic"><use href="#i-plus"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-goals" aria-label="Analytics and goals"><svg class="ic"><use href="#i-chart"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-profile" aria-label="Profile"><svg class="ic"><use href="#i-user"/></svg></button>
-            </nav>
-          </div>
-
-          <!-- Task Add/Edit Modal -->
-          <div class="modal" id="taskModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Close task dialog"></button>
-            <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
-              <div class="modal-head-row">
-                <h3 id="taskModalTitle">Add Task</h3>
-                <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-              </div>
-              <form class="modal-form" id="taskForm" novalidate>
-                <div class="modal-field">
-                  <label for="taskTitleInput">Task title</label>
-                  <input class="modal-input" id="taskTitleInput" name="title" type="text" maxlength="140" placeholder="e.g. Deep work session" required autocomplete="off">
-                </div>
-                <div class="modal-row-2">
-                  <div class="modal-field">
-                    <label for="taskStartInput">Start time</label>
-                    <input class="modal-input" id="taskStartInput" name="startTime" type="time" value="09:00" required>
-                  </div>
-                  <div class="modal-field">
-                    <label for="taskDurationInput">Duration (min)</label>
-                    <input class="modal-input" id="taskDurationInput" name="duration" type="number" min="15" max="720" step="5" value="60" required>
-                  </div>
-                </div>
-                <div class="modal-field">
-                  <label for="taskCategoryInput">Category</label>
-                  <select class="modal-select" id="taskCategoryInput" name="category">
-                    <option value="Work">Work</option>
-                    <option value="Learning">Learning</option>
-                    <option value="Creative">Creative</option>
-                    <option value="Personal">Personal</option>
-                  </select>
-                </div>
-                <label class="modal-check-row" id="taskDoneRow" hidden>
-                  <input type="checkbox" id="taskDoneInput" name="done">
-                  <span>Mark task completed</span>
-                </label>
-                <div class="modal-status modal-status--error" id="taskFormError" role="alert" hidden></div>
-                <div class="modal-actions">
-                  <button class="modal-cancel" type="button" data-modal-close>Cancel</button>
-                  <button class="modal-primary" type="submit" id="taskSaveBtn">Save Task</button>
-                </div>
-                <button class="modal-danger-link" id="taskDeleteBtn" type="button" hidden>Delete task</button>
-              </form>
-            </div>
-          </div>
-
-          <div class="toast" role="status" aria-live="polite"></div>
+      <div class="sheet-body no-scrollbar">
+        <div class="field">
+          <div class="field-head"><label class="field-label" for="bookingTitleInput">Session title</label><span class="field-hint">Optional</span></div>
+          <input class="sheet-input" id="bookingTitleInput" type="text" maxlength="140" placeholder="e.g. Strategy sprint or Deep work" autocomplete="off">
         </div>
-      </div>
-    </figure>
 
-    <!-- 03 · LIVE AI -->
-    <figure class="screen-card" id="screen-live" style="--i:2">
-      <figcaption class="screen-cap">
-        <div class="cap-top"><span class="cap-index">03</span><h2>Live AI</h2><span class="cap-tag">Integrated alignment</span></div>
-        <p>Framework-aware co-planning: an attached keynote, extracted goals, editable draft blocks and a one-tap hand-off to today.</p>
-      </figcaption>
-      <div class="phone-scaler">
-        <div class="phone live-screen" id="phone-live" aria-label="Live AI screen">
-          <div class="statusbar" aria-hidden="true">
-            <span class="status-time">9:41</span>
-            <span class="status-icons">
-              <svg class="ic ic-signal"><use href="#i-signal"/></svg>
-              <svg class="ic ic-wifi"><use href="#i-wifi"/></svg>
-              <svg class="ic ic-battery"><use href="#i-battery"/></svg>
+        <div class="field date-field">
+          <div class="field-head"><span class="field-label">Date</span><span class="field-hint">Any future day</span></div>
+          <button class="date-trigger" id="dateTrigger" type="button" aria-expanded="false" aria-controls="dateCalendar" data-selected="2027-01-19">
+            <span class="date-trigger-icon" aria-hidden="true"><svg class="ic"><use href="#i-calendar-plus"/></svg></span>
+            <span class="date-trigger-copy">
+              <span class="date-trigger-value" id="dateValue">Tue, 19 Jan 2027</span>
+              <span class="date-trigger-sub" id="dateSub">In 18 days</span>
             </span>
-          </div>
-
-          <div class="live-top">
-            <div class="head-row">
-              <div class="head-copy">
-                <div class="eyebrow" id="liveEyebrow">Co-planning · Today</div>
-                <h1>Live AI</h1>
-              </div>
-              <span class="live-pill" id="livePill"><span class="pulse-dot" aria-hidden="true"></span><span id="livePillText">Live</span></span>
-            </div>
-
-            <div class="fw-row no-scrollbar" role="group" aria-label="Planning framework">
-              <button class="fw-pill" type="button" data-fw="freeform" aria-pressed="false">Freeform</button>
-              <button class="fw-pill" type="button" data-fw="okrs" aria-pressed="false">OKRs</button>
-              <button class="fw-pill is-active" type="button" data-fw="12week" aria-pressed="true">12-Week Year</button>
-              <button class="fw-pill" type="button" data-fw="timeblocking" aria-pressed="false">Time-Blocking</button>
-            </div>
-            <p class="fw-hint" id="fwHint">Pacing goals into 12-week sprints.</p>
-          </div>
-
-          <div class="live-chat no-scrollbar" id="liveChat">
-            <div class="user-bubble" id="liveUserBubble">Turn this keynote into a calm, realistic day. Protect my morning focus.</div>
-
-            <div class="video-chip" id="videoChip">
-              <div class="video-thumb">
-                <img src="./assets/keynote.jpg" alt="Keynote stage with three goal cards on the screen">
-                <span class="play-badge" aria-hidden="true"><svg class="ic"><use href="#i-play"/></svg></span>
-              </div>
-              <div class="video-copy">
-                <div class="video-name">Keynote_clip.mp4</div>
-                <div class="video-meta" id="videoMeta">3 goals extracted</div>
-              </div>
-              <button class="save-goals" id="saveGoals" type="button" aria-pressed="false">
-                <svg class="ic"><use href="#i-save"/></svg><span>Save to Yearly Goals</span>
-              </button>
-            </div>
-
-            <div class="ai-notice" id="liveVoiceStatus" role="status" aria-live="polite" hidden></div>
-            <div class="ai-notice ai-notice--error" id="liveAiError" role="alert" hidden></div>
-
-            <div class="ai-prio-box" id="livePrioBox" hidden></div>
-
-            <div class="ai-label"><svg class="ic"><use href="#i-sparkle"/></svg><span id="aiLabelText">Drafted from your 3 goals</span></div>
-
-            <div class="draft-list" id="draftList">
-              <button class="draft-card work is-on" type="button" aria-pressed="true" data-sample-title="Polish onboarding copy" data-sample-start="09:00" data-sample-dur="60" data-sample-cat="Work">
-                <span class="cat-icon-tile"><svg class="ic"><use href="#i-briefcase"/></svg></span>
-                <span class="draft-copy">
-                  <span class="draft-title">Polish onboarding copy</span>
-                  <span class="draft-meta"><i class="cat-dot"></i><b class="cat-text">Work</b><span>9:00 – 10:00 AM · 60 min</span></span>
-                </span>
-                <span class="draft-check" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span>
-              </button>
-
-              <button class="draft-card learning is-on" type="button" aria-pressed="true" data-sample-title="Review AI schedule drafts" data-sample-start="10:15" data-sample-dur="45" data-sample-cat="Learning">
-                <span class="cat-icon-tile"><svg class="ic"><use href="#i-book"/></svg></span>
-                <span class="draft-copy">
-                  <span class="draft-title">Review AI schedule drafts</span>
-                  <span class="draft-meta"><i class="cat-dot"></i><b class="cat-text">Learning</b><span>10:15 – 11:00 AM · 45 min</span></span>
-                </span>
-                <span class="draft-check" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span>
-              </button>
-
-              <button class="draft-card creative is-on" type="button" aria-pressed="true" data-sample-title="Record launch teaser" data-sample-start="11:15" data-sample-dur="45" data-sample-cat="Creative">
-                <span class="cat-icon-tile"><svg class="ic"><use href="#i-pen"/></svg></span>
-                <span class="draft-copy">
-                  <span class="draft-title">Record launch teaser</span>
-                  <span class="draft-meta"><i class="cat-dot"></i><b class="cat-text">Creative</b><span>11:15 AM – 12:00 PM · 45 min</span></span>
-                </span>
-                <span class="draft-check" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span>
-              </button>
-            </div>
-
-            <button class="apply-btn" id="applyDrafts" type="button">
-              <svg class="ic"><use href="#i-calendar-plus"/></svg><span>Apply to Today&apos;s Schedule</span>
-            </button>
-          </div>
-
-          <div class="ai-dock">
-            <button class="ai-plus" id="aiPlus" type="button" aria-label="Add a note or refine draft"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
-            <div class="ai-input-wrap">
-              <input class="ai-input" id="aiInput" type="text" placeholder="Text or voice…" aria-label="Message Live AI" autocomplete="off" enterkeyhint="send">
-              <button class="ai-mic" id="aiMic" type="button" aria-label="Start voice input" aria-pressed="false"><svg class="ic ic-sm"><use href="#i-mic"/></svg></button>
-            </div>
-            <button class="ai-generate" id="aiGenerate" type="button">Generate Plan</button>
-          </div>
-          <div class="toast" role="status" aria-live="polite"></div>
-        </div>
-      </div>
-    </figure>
-
-    <!-- 04 · FUTURE BOOKING SHEET -->
-    <figure class="screen-card" id="screen-booking" style="--i:3">
-      <figcaption class="screen-cap">
-        <div class="cap-top"><span class="cap-index">04</span><h2>Future booking</h2><span class="cap-tag">Hold a slot ahead</span></div>
-        <p>A 32px sheet rises over the dimmed schedule: an expandable calendar with month and year jump, time chips, category, repeat, a tentative hold and one clear action.</p>
-      </figcaption>
-      <div class="phone-scaler">
-        <div class="phone booking-screen" id="phone-booking" aria-label="Book for a Future Day sheet">
-          <div class="booking-base" aria-hidden="true" inert>
-            <div class="statusbar">
-              <span class="status-time">9:41</span>
-              <span class="status-icons">
-                <svg class="ic ic-signal"><use href="#i-signal"/></svg>
-                <svg class="ic ic-wifi"><use href="#i-wifi"/></svg>
-                <svg class="ic ic-battery"><use href="#i-battery"/></svg>
-              </span>
-            </div>
-            <div class="sched-top">
-              <div class="head-row">
-                <div class="head-copy">
-                  <div class="eyebrow" id="bookingBaseEyebrow">Today</div>
-                  <h1>Today&apos;s Schedule</h1>
-                </div>
-                <span class="jump-btn"><svg class="ic"><use href="#i-locate"/></svg>Jump to Now</span>
-              </div>
-              <div class="filter-row">
-                <span class="chip is-active">All</span>
-                <span class="chip"><i class="cat-dot work"></i>Work</span>
-                <span class="chip"><i class="cat-dot learning"></i>Learning</span>
-                <span class="chip"><i class="cat-dot creative"></i>Creative</span>
-              </div>
-            </div>
-            <div class="base-timeline" id="bookingBaseTimeline">
-              <div class="hour" style="top:16px">9 AM</div>
-              <div class="hour" style="top:92px">10 AM</div>
-              <div class="hour" style="top:168px">11 AM</div>
-              <div class="hour" style="top:244px">12 PM</div>
-              <div class="hour" style="top:320px">1 PM</div>
-              <div class="hour" style="top:396px">2 PM</div>
-              <div class="hour" style="top:472px">3 PM</div>
-              <div class="hour" style="top:548px">4 PM</div>
-              <div class="base-ev work" style="top:52px;height:62px">
-                <span class="ev-cat"><i class="cat-dot"></i>Work</span><span class="ev-title">Polish onboarding copy</span>
-              </div>
-              <div class="base-ev learning" style="top:136px;height:54px">
-                <span class="ev-cat"><i class="cat-dot"></i>Learning</span><span class="ev-title">Review AI schedule drafts</span>
-              </div>
-              <div class="base-ev creative" style="top:208px;height:62px">
-                <span class="ev-cat"><i class="cat-dot"></i>Creative</span><span class="ev-title">Record launch teaser</span>
-              </div>
-              <div class="base-now" style="top:338px"><span class="now-pill"><i class="now-dot"></i>12:45 PM · Now</span></div>
-              <div class="base-ev personal" style="top:360px;height:52px">
-                <span class="ev-cat"><i class="cat-dot"></i>Personal</span><span class="ev-title">Lunch away from desk</span>
-              </div>
-              <div class="base-ev work" style="top:428px;height:52px">
-                <span class="ev-cat"><i class="cat-dot"></i>Work</span><span class="ev-title">Planner flow QA</span>
-              </div>
-              <div class="add-slot" style="top:496px;height:50px"><svg class="ic"><use href="#i-plus"/></svg>Add task</div>
-            </div>
-            <div class="dock-area">
-              <div class="dock">
-                <span class="dock-btn"><svg class="ic"><use href="#i-home"/></svg></span>
-                <span class="dock-btn is-active"><svg class="ic"><use href="#i-clock"/></svg></span>
-                <span class="dock-plus"><svg class="ic"><use href="#i-plus"/></svg></span>
-                <span class="dock-btn"><svg class="ic"><use href="#i-chart"/></svg></span>
-                <span class="dock-btn"><svg class="ic"><use href="#i-user"/></svg></span>
-              </div>
-            </div>
-          </div>
-
-          <div class="booking-dim" id="bookingDim" aria-hidden="true"></div>
-
-          <button class="reopen-chip" id="reopenSheet" type="button" hidden>
-            <svg class="ic ic-sm"><use href="#i-calendar-plus"/></svg>Book a future day
+            <svg class="ic ic-sm date-trigger-chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
           </button>
 
-          <section class="sheet" id="bookingSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
-            <div class="sheet-handle" aria-hidden="true"></div>
-            <header class="sheet-head">
-              <h2 id="sheetTitle">Book for a Future Day</h2>
-              <button class="icon-btn" id="sheetClose" type="button" aria-label="Close booking sheet"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-            </header>
-
-            <div class="sheet-body no-scrollbar">
-              <div class="field">
-                <div class="field-head"><label class="field-label" for="bookingTitleInput">Session title</label><span class="field-hint">Optional</span></div>
-                <input class="sheet-input" id="bookingTitleInput" type="text" maxlength="140" placeholder="e.g. Strategy sprint or Deep work" autocomplete="off">
-              </div>
-
-              <div class="field date-field">
-                <div class="field-head"><span class="field-label">Date</span><span class="field-hint">Any future day</span></div>
-                <button class="date-trigger" id="dateTrigger" type="button" aria-expanded="false" aria-controls="dateCalendar" data-selected="2027-01-19">
-                  <span class="date-trigger-icon" aria-hidden="true"><svg class="ic"><use href="#i-calendar-plus"/></svg></span>
-                  <span class="date-trigger-copy">
-                    <span class="date-trigger-value" id="dateValue">Tue, 19 Jan 2027</span>
-                    <span class="date-trigger-sub" id="dateSub">In 18 days</span>
-                  </span>
-                  <svg class="ic ic-sm date-trigger-chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-                </button>
-
-                <div class="calendar" id="dateCalendar" aria-hidden="true" inert>
-                  <div class="calendar-inner">
-                    <div class="calendar-panel">
-                      <div class="cal-head">
-                        <button class="cal-nav" id="calPrev" type="button" aria-label="Previous month"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
-                        <button class="cal-title" id="calTitle" type="button" aria-label="Choose month and year">
-                          <span id="calTitleText">January 2027</span>
-                          <svg class="ic cal-title-chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-                        </button>
-                        <button class="cal-nav" id="calNext" type="button" aria-label="Next month"><svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
-                      </div>
-                      <div class="cal-days-view" id="calDaysView">
-                        <div class="cal-weekdays" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
-                        <div class="cal-grid" id="calDays" role="group" aria-label="Pick a day"></div>
-                      </div>
-                      <div class="cal-months-view" id="calMonthsView" hidden>
-                        <div class="cal-month-grid" id="calMonths" role="group" aria-label="Pick a month"></div>
-                      </div>
-                      <div class="cal-years-view" id="calYearsView" hidden>
-                        <div class="cal-year-grid" id="calYears" role="group" aria-label="Pick a year"></div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="field">
-                <div class="field-head"><span class="field-label">Time</span><span class="field-hint">45 min block</span></div>
-                <div class="slot-grid" role="group" aria-label="Pick a time">
-                  <button class="slot-chip" type="button" data-time="09:00" aria-pressed="false">9:00 AM</button>
-                  <button class="slot-chip" type="button" data-time="10:30" aria-pressed="false">10:30 AM</button>
-                  <button class="slot-chip is-active" type="button" data-time="13:00" aria-pressed="true">1:00 PM</button>
-                  <button class="slot-chip" type="button" data-time="14:30" aria-pressed="false">2:30 PM</button>
-                  <button class="slot-chip" type="button" data-time="16:00" aria-pressed="false">4:00 PM</button>
-                  <button class="slot-chip" type="button" data-time="17:30" aria-pressed="false">5:30 PM</button>
-                </div>
-              </div>
-
-              <div class="field">
-                <div class="field-head"><span class="field-label">Category</span></div>
-                <div class="cat-pills no-scrollbar" role="group" aria-label="Pick a category">
-                  <button class="pill-cat work" type="button" data-cat="Work" aria-pressed="false"><i class="cat-dot"></i>Work</button>
-                  <button class="pill-cat learning" type="button" data-cat="Learning" aria-pressed="false"><i class="cat-dot"></i>Learning</button>
-                  <button class="pill-cat creative is-active" type="button" data-cat="Creative" aria-pressed="true"><i class="cat-dot"></i>Creative</button>
-                  <button class="pill-cat personal" type="button" data-cat="Personal" aria-pressed="false"><i class="cat-dot"></i>Personal</button>
-                </div>
-              </div>
-
-              <div class="field">
-                <div class="field-head"><span class="field-label">Repeat</span></div>
-                <div class="segmented repeat-seg" role="group" aria-label="Repeat">
-                  <button type="button" data-repeat="Once" aria-pressed="false">Once</button>
-                  <button type="button" data-repeat="Daily" aria-pressed="false">Daily</button>
-                  <button type="button" class="is-active" data-repeat="Weekly" aria-pressed="true">Weekly</button>
-                  <button type="button" data-repeat="Monthly" aria-pressed="false">Monthly</button>
-                </div>
-              </div>
-
-              <div class="hold-row">
-                <div>
-                  <div class="hold-title">Tentative hold</div>
-                  <div class="hold-sub">Keep the slot soft until you confirm.</div>
-                </div>
-                <button class="switch is-on" id="holdSwitch" type="button" role="switch" aria-checked="true" aria-label="Tentative hold"><span></span></button>
-              </div>
-            </div>
-
-            <button class="book-btn" id="bookBtn" type="button">
-              <svg class="ic ic-sm"><use href="#i-calendar-plus"/></svg><span id="bookBtnText">Book Slot</span>
-            </button>
-          </section>
-
-          <div class="toast" role="status" aria-live="polite"></div>
-        </div>
-      </div>
-    </figure>
-
-    <!-- 05 · YEARLY GOALS CASCADE -->
-    <figure class="screen-card" id="screen-goals" style="--i:4">
-      <figcaption class="screen-cap">
-        <div class="cap-top"><span class="cap-index">05</span><h2>Yearly goals</h2><span class="cap-tag">Cascade to today</span></div>
-        <p>One annual goal at 62%, folded into monthly milestones, weekly sprints and today’s tasks — then pushed straight to the schedule.</p>
-      </figcaption>
-      <div class="phone-scaler">
-        <div class="phone goals-screen" id="phone-goals" aria-label="Yearly Goals cascade screen">
-          <div class="statusbar" aria-hidden="true">
-            <span class="status-time">9:41</span>
-            <span class="status-icons">
-              <svg class="ic ic-signal"><use href="#i-signal"/></svg>
-              <svg class="ic ic-wifi"><use href="#i-wifi"/></svg>
-              <svg class="ic ic-battery"><use href="#i-battery"/></svg>
-            </span>
-          </div>
-
-          <div class="goals-main no-scrollbar">
-            <header class="goals-head">
-              <button class="icon-btn" type="button" data-goto="screen-home" aria-label="Back to Home"><svg class="ic ic-sm"><use href="#i-chevron-left"/></svg></button>
-              <div class="head-copy">
-                <div class="eyebrow">2027 · Goal cascade</div>
-                <h1>Yearly Goals</h1>
-              </div>
-              <span class="year-pill" id="goalYearPill">2027</span>
-            </header>
-
-            <section class="card goal-hero" aria-labelledby="goalTitle">
-              <div class="goal-top">
-                <span class="mini-label">Yearly goal</span>
-                <span class="status-pill"><i aria-hidden="true"></i>On track</span>
-              </div>
-              <div class="goal-title-row">
-                <h2 id="goalTitle">Launch AI Planner v1</h2>
-                <span class="goal-pct" id="goalPct" aria-label="62 percent complete">62<span>%</span></span>
-              </div>
-              <div class="bar" id="goalBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Yearly goal progress"><span class="bar-fill" id="goalBarFill"></span></div>
-              <div class="goal-meta"><span id="goalTarget">Target · 19 Jan 2027</span><span id="goalRemaining">38% to go</span></div>
-            </section>
-
-            <div class="cascade">
-              <section class="card acc work is-open" data-acc>
-                <button class="acc-head" type="button" aria-expanded="true" aria-controls="acc-monthly">
-                  <span class="acc-icon"><svg class="ic"><use href="#i-flag"/></svg></span>
-                  <span class="acc-title">Monthly Milestones</span>
-                  <span class="acc-meta" id="monthlyMeta">1 of 2</span>
-                  <svg class="ic ic-sm acc-chev"><use href="#i-chevron-down"/></svg>
-                </button>
-                <div class="acc-body" id="acc-monthly">
-                  <div id="monthlyList"></div>
-                </div>
-              </section>
-
-              <section class="card acc learning is-open" data-acc>
-                <button class="acc-head" type="button" aria-expanded="true" aria-controls="acc-weekly">
-                  <span class="acc-icon"><svg class="ic"><use href="#i-bolt"/></svg></span>
-                  <span class="acc-title">Weekly Sprints</span>
-                  <span class="acc-meta" id="weeklyMeta">Sprint 04</span>
-                  <svg class="ic ic-sm acc-chev"><use href="#i-chevron-down"/></svg>
-                </button>
-                <div class="acc-body" id="acc-weekly">
-                  <div id="weeklyList"></div>
-                </div>
-              </section>
-
-              <section class="card acc creative is-open" data-acc>
-                <button class="acc-head" type="button" aria-expanded="true" aria-controls="acc-today">
-                  <span class="acc-icon"><svg class="ic"><use href="#i-sun"/></svg></span>
-                  <span class="acc-title">Today&apos;s Tasks</span>
-                  <span class="acc-meta" id="todayMeta">1 of 2 ready</span>
-                  <svg class="ic ic-sm acc-chev"><use href="#i-chevron-down"/></svg>
-                </button>
-                <div class="acc-body" id="acc-today">
-                  <div class="today-grid" id="todayGrid"></div>
-                  <button class="push-btn" id="pushBtn" type="button">
-                    <span id="pushBtnText">Push to Schedule</span>
-                    <svg class="ic"><use href="#i-arrow-right"/></svg>
+          <div class="calendar" id="dateCalendar" aria-hidden="true" inert>
+            <div class="calendar-inner">
+              <div class="calendar-panel">
+                <div class="cal-head">
+                  <button class="cal-nav" id="calPrev" type="button" aria-label="Previous month"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+                  <button class="cal-title" id="calTitle" type="button" aria-label="Choose month and year">
+                    <span id="calTitleText">January 2027</span>
+                    <svg class="ic cal-title-chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
                   </button>
+                  <button class="cal-nav" id="calNext" type="button" aria-label="Next month"><svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
                 </div>
-              </section>
+                <div class="cal-days-view" id="calDaysView">
+                  <div class="cal-weekdays" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+                  <div class="cal-grid" id="calDays" role="group" aria-label="Pick a day"></div>
+                </div>
+                <div class="cal-months-view" id="calMonthsView" hidden>
+                  <div class="cal-month-grid" id="calMonths" role="group" aria-label="Pick a month"></div>
+                </div>
+                <div class="cal-years-view" id="calYearsView" hidden>
+                  <div class="cal-year-grid" id="calYears" role="group" aria-label="Pick a year"></div>
+                </div>
+              </div>
             </div>
           </div>
+        </div>
 
-          <div class="dock-area">
-            <nav class="dock" aria-label="Primary">
-              <button class="dock-btn" type="button" data-goto="screen-home" aria-label="Home"><svg class="ic"><use href="#i-home"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-schedule" aria-label="Schedule"><svg class="ic"><use href="#i-clock"/></svg></button>
-              <button class="dock-plus" type="button" data-goto="screen-live" aria-label="Add a schedule with Live AI"><svg class="ic"><use href="#i-plus"/></svg></button>
-              <button class="dock-btn is-active" type="button" data-goto="screen-goals" aria-label="Analytics and goals" aria-current="page"><svg class="ic"><use href="#i-chart"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-profile" aria-label="Profile"><svg class="ic"><use href="#i-user"/></svg></button>
-            </nav>
+        <div class="field">
+          <div class="field-head"><span class="field-label">Time</span><span class="field-hint">45 min block</span></div>
+          <div class="slot-grid" role="group" aria-label="Pick a time">
+            <button class="slot-chip" type="button" data-time="09:00" aria-pressed="false">9:00 AM</button>
+            <button class="slot-chip" type="button" data-time="10:30" aria-pressed="false">10:30 AM</button>
+            <button class="slot-chip is-active" type="button" data-time="13:00" aria-pressed="true">1:00 PM</button>
+            <button class="slot-chip" type="button" data-time="14:30" aria-pressed="false">2:30 PM</button>
+            <button class="slot-chip" type="button" data-time="16:00" aria-pressed="false">4:00 PM</button>
+            <button class="slot-chip" type="button" data-time="17:30" aria-pressed="false">5:30 PM</button>
           </div>
-          <div class="toast" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-head"><span class="field-label">Category</span></div>
+          <div class="cat-pills no-scrollbar" role="group" aria-label="Pick a category">
+            <button class="pill-cat work" type="button" data-cat="Work" aria-pressed="false"><i class="cat-dot"></i>Work</button>
+            <button class="pill-cat learning" type="button" data-cat="Learning" aria-pressed="false"><i class="cat-dot"></i>Learning</button>
+            <button class="pill-cat creative is-active" type="button" data-cat="Creative" aria-pressed="true"><i class="cat-dot"></i>Creative</button>
+            <button class="pill-cat personal" type="button" data-cat="Personal" aria-pressed="false"><i class="cat-dot"></i>Personal</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head"><span class="field-label">Repeat</span></div>
+          <div class="segmented repeat-seg" role="group" aria-label="Repeat">
+            <button type="button" data-repeat="Once" aria-pressed="false">Once</button>
+            <button type="button" data-repeat="Daily" aria-pressed="false">Daily</button>
+            <button type="button" class="is-active" data-repeat="Weekly" aria-pressed="true">Weekly</button>
+            <button type="button" data-repeat="Monthly" aria-pressed="false">Monthly</button>
+          </div>
+        </div>
+
+        <div class="hold-row">
+          <div>
+            <div class="hold-title">Tentative hold</div>
+            <div class="hold-sub">Keep the slot soft until you confirm.</div>
+          </div>
+          <button class="switch is-on" id="holdSwitch" type="button" role="switch" aria-checked="true" aria-label="Tentative hold"><span></span></button>
         </div>
       </div>
-    </figure>
 
-    <!-- 06 · PROFILE & SETTINGS -->
-    <figure class="screen-card" id="screen-profile" style="--i:5">
-      <figcaption class="screen-cap">
-        <div class="cap-top"><span class="cap-index">06</span><h2>Profile &amp; settings</h2><span class="cap-tag">Calm control</span></div>
-        <p>Account and sync, reminders, appearance, recovery and data, plus rows for goals, analytics, achievements and feedback. Scroll inside the screen.</p>
-      </figcaption>
-      <div class="phone-scaler">
-        <div class="phone profile-screen" id="phone-profile" aria-label="Profile and Settings screen">
-          <div class="statusbar" aria-hidden="true">
-            <span class="status-time">9:41</span>
-            <span class="status-icons">
-              <svg class="ic ic-signal"><use href="#i-signal"/></svg>
-              <svg class="ic ic-wifi"><use href="#i-wifi"/></svg>
-              <svg class="ic ic-battery"><use href="#i-battery"/></svg>
-            </span>
-          </div>
+      <button class="book-btn" id="bookBtn" type="button">
+        <svg class="ic ic-sm"><use href="#i-calendar-plus"/></svg><span id="bookBtnText">Book Slot</span>
+      </button>
+    </section>
+  </div>
 
-          <div class="profile-main no-scrollbar" id="profileMain">
-            <header class="profile-head">
-              <div>
-                <div class="eyebrow">Your space</div>
-                <h1>Profile &amp; Settings</h1>
-              </div>
-              <button class="icon-btn" id="editProfileIconBtn" type="button" aria-label="Edit profile"><svg class="ic ic-sm"><use href="#i-pen"/></svg></button>
-            </header>
+  <!-- SHARED APP MODALS -->
 
-            <section class="card account-card" aria-labelledby="acctTitle">
-              <div class="set-head">
-                <span class="set-icon"><svg class="ic"><use href="#i-user"/></svg></span>
-                <h2 id="acctTitle">Account &amp; Sync</h2>
-              </div>
-              <div class="acct-row">
-                <div class="acct-avatar"><img src="./assets/avatar.jpg" alt=""></div>
-                <div class="acct-copy">
-                  <h3 id="acctName">Gideon</h3>
-                  <p id="acctSub">Personal planner</p>
-                </div>
-                <button class="ghost-pill" id="editProfileBtn" type="button">Edit</button>
-              </div>
-              <div class="sync-row">
-                <div class="sync-copy">
-                  <div class="sync-line" id="pwaSyncLine"><span class="sync-dot" aria-hidden="true"></span><span>Saved on this device · Offline ready</span></div>
-                  <div class="sync-meta" id="syncMeta">Last backed up: Not yet</div>
-                </div>
-                <button class="drive-btn" id="backupBtn" type="button"><svg class="ic ic-xs"><use href="#i-cloud"/></svg><span>Back up now</span></button>
-              </div>
-            </section>
-
-            <section class="card list-card" aria-label="Your planner">
-              <button class="list-row" type="button" data-goto="screen-goals">
-                <span class="list-icon work"><svg class="ic"><use href="#i-target"/></svg></span>
-                <span class="list-name">Goals</span>
-                <span class="list-val" id="profileGoalsVal">62%</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-              <button class="list-row" id="openAnalyticsBtn" type="button">
-                <span class="list-icon learning"><svg class="ic"><use href="#i-chart"/></svg></span>
-                <span class="list-name">Statistics &amp; Analytics</span>
-                <span class="list-val" id="profileAnalyticsVal">This week</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-              <button class="list-row" id="openAchievementsBtn" type="button">
-                <span class="list-icon creative"><svg class="ic"><use href="#i-award"/></svg></span>
-                <span class="list-name">Achievements</span>
-                <span class="list-val" id="profileAchieveVal">0</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-              <button class="list-row" id="openFeedbackBtn" type="button">
-                <span class="list-icon personal"><svg class="ic"><use href="#i-message"/></svg></span>
-                <span class="list-name">Reviews &amp; Feedback</span>
-                <span class="list-val">Rate app</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-            </section>
-
-            <section class="card settings-card" aria-labelledby="remTitle">
-              <div class="set-head">
-                <span class="set-icon"><svg class="ic"><use href="#i-bell"/></svg></span>
-                <h2 id="remTitle">Reminders &amp; Alerts</h2>
-              </div>
-              <div class="toggle-row">
-                <div><div class="toggle-title">Plan is ready</div><div class="toggle-sub">7:30 AM</div></div>
-                <button class="switch is-on" id="remPlanReady" type="button" role="switch" aria-checked="true" aria-label="Plan is ready reminder"><span></span></button>
-              </div>
-              <div class="toggle-row">
-                <div><div class="toggle-title">Time-block nudges</div><div class="toggle-sub">10 min before</div></div>
-                <button class="switch is-on" id="remNudges" type="button" role="switch" aria-checked="true" aria-label="Time-block nudges"><span></span></button>
-              </div>
-              <div class="toggle-row">
-                <div><div class="toggle-title">Evening reset</div><div class="toggle-sub">9:30 PM</div></div>
-                <button class="switch" id="remEvening" type="button" role="switch" aria-checked="false" aria-label="Evening reset reminder"><span></span></button>
-              </div>
-            </section>
-
-            <section class="card settings-card" aria-labelledby="appTitle">
-              <div class="set-head">
-                <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
-                <h2 id="appTitle">Appearance</h2>
-              </div>
-              <div class="segmented theme-seg" role="group" aria-label="Theme">
-                <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
-                <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
-                <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
-              </div>
-              <button class="spacing-row" id="spacingRow" type="button" aria-label="Change timeline spacing">
-                <span id="spacingText">Timeline spacing: <b>Airy</b></span>
-                <svg class="ic"><use href="#i-chevron-right"/></svg>
-              </button>
-            </section>
-
-            <section class="card settings-card" aria-labelledby="recTitle">
-              <div class="set-head">
-                <span class="set-icon"><svg class="ic"><use href="#i-shield"/></svg></span>
-                <h2 id="recTitle">Recovery &amp; Data</h2>
-              </div>
-              <div class="data-list">
-                <button class="data-row" id="installPwaRow" type="button" hidden>
-                  <span class="data-icon"><svg class="ic"><use href="#i-sparkle"/></svg></span>
-                  <span>Install app on this device</span>
-                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-                </button>
-                <button class="data-row" id="saveBackup" type="button">
-                  <span class="data-icon"><svg class="ic"><use href="#i-download"/></svg></span>
-                  <span>Save a backup file</span>
-                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-                </button>
-                <button class="data-row" id="restoreBackup" type="button">
-                  <span class="data-icon"><svg class="ic"><use href="#i-restore"/></svg></span>
-                  <span>Restore from backup</span>
-                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-                </button>
-                <input type="file" id="importFileInput" accept="application/json,.json" hidden>
-                <button class="data-row is-danger" id="clearData" type="button">
-                  <span class="data-icon"><svg class="ic"><use href="#i-trash"/></svg></span>
-                  <span>Clear device data</span>
-                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-                </button>
-              </div>
-            </section>
-          </div>
-
-          <div class="dock-area">
-            <nav class="dock" aria-label="Primary">
-              <button class="dock-btn" type="button" data-goto="screen-home" aria-label="Home"><svg class="ic"><use href="#i-home"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-schedule" aria-label="Schedule"><svg class="ic"><use href="#i-clock"/></svg></button>
-              <button class="dock-plus" type="button" data-goto="screen-live" aria-label="Add a schedule with Live AI"><svg class="ic"><use href="#i-plus"/></svg></button>
-              <button class="dock-btn" type="button" data-goto="screen-goals" aria-label="Analytics and goals"><svg class="ic"><use href="#i-chart"/></svg></button>
-              <button class="dock-btn is-active" type="button" data-goto="screen-profile" aria-label="Profile" aria-current="page"><svg class="ic"><use href="#i-user"/></svg></button>
-            </nav>
-          </div>
-
-          <!-- Clear Device Data Modal -->
-          <div class="modal" id="clearModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Cancel and close"></button>
-            <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="clearTitle" aria-describedby="clearDesc">
-              <div class="modal-icon" aria-hidden="true"><svg class="ic ic-sm"><use href="#i-trash"/></svg></div>
-              <h3 id="clearTitle">Clear device data?</h3>
-              <p id="clearDesc">This removes your plans, priorities and history from this device. Export a backup first if you want a copy.</p>
-              <div class="modal-actions">
-                <button class="modal-cancel" id="clearCancel" type="button" data-modal-close>Keep my data</button>
-                <button class="modal-confirm" id="clearConfirm" type="button">Clear data</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Profile & AI Settings Edit Modal -->
-          <div class="modal" id="profileEditModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Close profile editor"></button>
-            <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="profileEditTitle">
-              <div class="modal-head-row">
-                <h3 id="profileEditTitle">Profile &amp; AI Model</h3>
-                <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-              </div>
-              <form class="modal-form" id="profileEditForm" novalidate>
-                <div class="modal-field">
-                  <label for="profileNameInput">Display name</label>
-                  <input class="modal-input" id="profileNameInput" name="userName" type="text" maxlength="40" autocomplete="name" required>
-                </div>
-                <div class="modal-field">
-                  <label for="profileModelInput">AI model ID (via proxy)</label>
-                  <input class="modal-input" id="profileModelInput" name="model" type="text" maxlength="64" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
-                </div>
-                <div class="modal-actions">
-                  <button class="modal-cancel" id="profileModelResetBtn" type="button">Reset model</button>
-                  <button class="modal-primary" type="submit">Save</button>
-                </div>
-              </form>
-            </div>
-          </div>
-
-          <!-- Statistics & Analytics Modal -->
-          <div class="modal" id="analyticsModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Close analytics"></button>
-            <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="analyticsModalTitle">
-              <div class="modal-head-row">
-                <h3 id="analyticsModalTitle">Statistics &amp; Analytics</h3>
-                <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-              </div>
-              <div class="modal-scroll no-scrollbar" id="analyticsContent"></div>
-            </div>
-          </div>
-
-          <!-- Achievements Modal -->
-          <div class="modal" id="achievementsModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Close achievements"></button>
-            <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="achievementsModalTitle">
-              <div class="modal-head-row">
-                <h3 id="achievementsModalTitle">Achievements</h3>
-                <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-              </div>
-              <div class="modal-scroll no-scrollbar" id="achievementsContent"></div>
-            </div>
-          </div>
-
-          <!-- Reviews & Feedback Modal (Google Apps Script /exec) -->
-          <div class="modal" id="feedbackModal" hidden>
-            <button class="modal-backdrop" type="button" data-modal-close aria-label="Close reviews and feedback"></button>
-            <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle">
-              <div class="modal-head-row">
-                <h3 id="feedbackModalTitle">Reviews &amp; Feedback</h3>
-                <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
-              </div>
-              <div class="modal-scroll no-scrollbar">
-                <form class="modal-form" id="feedbackForm" novalidate>
-                  <fieldset class="modal-fieldset" id="feedbackRatingFieldset">
-                    <legend>Your rating *</legend>
-                    <div class="star-rating" id="feedbackStarRating">
-                      <label class="star-option" data-star="1"><input type="radio" id="feedbackRating1" name="rating" value="1" required><span aria-hidden="true">&#9733;</span><span class="sr-only">1 star</span></label>
-                      <label class="star-option" data-star="2"><input type="radio" name="rating" value="2"><span aria-hidden="true">&#9733;</span><span class="sr-only">2 stars</span></label>
-                      <label class="star-option" data-star="3"><input type="radio" name="rating" value="3"><span aria-hidden="true">&#9733;</span><span class="sr-only">3 stars</span></label>
-                      <label class="star-option" data-star="4"><input type="radio" name="rating" value="4"><span aria-hidden="true">&#9733;</span><span class="sr-only">4 stars</span></label>
-                      <label class="star-option" data-star="5"><input type="radio" name="rating" value="5"><span aria-hidden="true">&#9733;</span><span class="sr-only">5 stars</span></label>
-                    </div>
-                    <div class="star-meta-row">
-                      <span id="feedbackRatingText">Select a rating</span>
-                    </div>
-                    <div class="modal-status modal-status--error" id="feedbackRatingError" role="alert" hidden></div>
-                  </fieldset>
-
-                  <div class="modal-field">
-                    <label for="feedbackName">Name (optional)</label>
-                    <input class="modal-input" id="feedbackName" name="name" type="text" maxlength="60" placeholder="Your name" autocomplete="name">
-                  </div>
-
-                  <div class="modal-field">
-                    <label for="feedbackReview">Review or suggestion (optional)</label>
-                    <textarea class="modal-textarea" id="feedbackReview" name="review" maxlength="1000" rows="3" placeholder="Tell us what's working or what could be better…"></textarea>
-                    <div class="char-count" id="feedbackReviewCount">0 / 1000</div>
-                  </div>
-
-                  <div class="hp-field" aria-hidden="true">
-                    <label for="feedbackWebsite">Website</label>
-                    <input id="feedbackWebsite" name="website" type="text" tabindex="-1" autocomplete="off">
-                  </div>
-
-                  <div class="modal-status modal-status--success" id="feedbackSuccess" role="status" aria-live="polite" hidden></div>
-                  <div class="modal-status modal-status--error" id="feedbackError" role="alert" hidden></div>
-
-                  <div class="modal-actions">
-                    <button class="modal-cancel" type="button" data-modal-close>Close</button>
-                    <button class="modal-primary" id="btnSubmitFeedback" type="submit">Submit feedback</button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-
-          <div class="toast" role="status" aria-live="polite"></div>
-        </div>
+  <!-- Priority Add/Edit Modal -->
+  <div class="modal" id="priorityModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close priority dialog"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="priorityModalTitle">
+      <div class="modal-head-row">
+        <h3 id="priorityModalTitle">Add Priority</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
       </div>
-    </figure>
+      <form class="modal-form" id="priorityForm" novalidate>
+        <div class="modal-field">
+          <label for="priorityTextInput">Priority outcome</label>
+          <input class="modal-input" id="priorityTextInput" name="priority" type="text" maxlength="120" placeholder="What matters most today?" required autocomplete="off">
+        </div>
+        <div class="modal-status modal-status--error" id="priorityFormError" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button class="modal-cancel" type="button" data-modal-close>Cancel</button>
+          <button class="modal-primary" type="submit" id="prioritySaveBtn">Save</button>
+        </div>
+        <button class="modal-danger-link" id="priorityDeleteBtn" type="button" hidden>Delete priority</button>
+      </form>
+    </div>
+  </div>
 
-  </main>
+  <!-- Quick Search Modal -->
+  <div class="modal" id="homeSearchModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close search"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="searchModalTitle">
+      <div class="modal-head-row">
+        <h3 id="searchModalTitle">Search Planner</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <search>
+        <form class="modal-form" id="homeSearchForm" role="search">
+          <div class="modal-field">
+            <label for="homeSearchInput">Tasks, priorities &amp; goals</label>
+            <input class="modal-input" id="homeSearchInput" name="q" type="search" placeholder="Search saved plans..." autocomplete="off" autocorrect="off" spellcheck="false">
+          </div>
+        </form>
+      </search>
+      <div class="modal-scroll no-scrollbar" id="homeSearchResults"></div>
+    </div>
+  </div>
+
+  <!-- Task Add/Edit Modal -->
+  <div class="modal" id="taskModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close task dialog"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+      <div class="modal-head-row">
+        <h3 id="taskModalTitle">Add Task</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <form class="modal-form" id="taskForm" novalidate>
+        <div class="modal-field">
+          <label for="taskTitleInput">Task title</label>
+          <input class="modal-input" id="taskTitleInput" name="title" type="text" maxlength="140" placeholder="e.g. Deep work session" required autocomplete="off">
+        </div>
+        <div class="modal-row-2">
+          <div class="modal-field">
+            <label for="taskStartInput">Start time</label>
+            <input class="modal-input" id="taskStartInput" name="startTime" type="time" value="09:00" required>
+          </div>
+          <div class="modal-field">
+            <label for="taskDurationInput">Duration (min)</label>
+            <input class="modal-input" id="taskDurationInput" name="duration" type="number" min="15" max="720" step="5" value="60" required>
+          </div>
+        </div>
+        <div class="modal-field">
+          <label for="taskCategoryInput">Category</label>
+          <select class="modal-select" id="taskCategoryInput" name="category">
+            <option value="Work">Work</option>
+            <option value="Learning">Learning</option>
+            <option value="Creative">Creative</option>
+            <option value="Personal">Personal</option>
+          </select>
+        </div>
+        <label class="modal-check-row" id="taskDoneRow" hidden>
+          <input type="checkbox" id="taskDoneInput" name="done">
+          <span>Mark task completed</span>
+        </label>
+        <div class="modal-status modal-status--error" id="taskFormError" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button class="modal-cancel" type="button" data-modal-close>Cancel</button>
+          <button class="modal-primary" type="submit" id="taskSaveBtn">Save Task</button>
+        </div>
+        <button class="modal-danger-link" id="taskDeleteBtn" type="button" hidden>Delete task</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Clear Device Data Modal -->
+  <div class="modal" id="clearModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Cancel and close"></button>
+    <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="clearTitle" aria-describedby="clearDesc">
+      <div class="modal-icon" aria-hidden="true"><svg class="ic ic-sm"><use href="#i-trash"/></svg></div>
+      <h3 id="clearTitle">Clear device data?</h3>
+      <p id="clearDesc">This removes your plans, priorities and history from this device. Export a backup first if you want a copy.</p>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="clearCancel" type="button" data-modal-close>Keep my data</button>
+        <button class="modal-confirm" id="clearConfirm" type="button">Clear data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile & AI Settings Edit Modal -->
+  <div class="modal" id="profileEditModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close profile editor"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="profileEditTitle">
+      <div class="modal-head-row">
+        <h3 id="profileEditTitle">Profile &amp; AI Model</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <form class="modal-form" id="profileEditForm" novalidate>
+        <div class="modal-field">
+          <label for="profileNameInput">Display name</label>
+          <input class="modal-input" id="profileNameInput" name="userName" type="text" maxlength="40" autocomplete="name" required>
+        </div>
+        <div class="modal-field">
+          <label for="profileModelInput">AI model ID (via proxy)</label>
+          <input class="modal-input" id="profileModelInput" name="model" type="text" maxlength="64" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="modal-actions">
+          <button class="modal-cancel" id="profileModelResetBtn" type="button">Reset model</button>
+          <button class="modal-primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Statistics & Analytics Modal -->
+  <div class="modal" id="analyticsModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close analytics"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="analyticsModalTitle">
+      <div class="modal-head-row">
+        <h3 id="analyticsModalTitle">Statistics &amp; Analytics</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-scroll no-scrollbar" id="analyticsContent"></div>
+    </div>
+  </div>
+
+  <!-- Achievements Modal -->
+  <div class="modal" id="achievementsModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close achievements"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="achievementsModalTitle">
+      <div class="modal-head-row">
+        <h3 id="achievementsModalTitle">Achievements</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-scroll no-scrollbar" id="achievementsContent"></div>
+    </div>
+  </div>
+
+  <!-- Reviews & Feedback Modal (Google Apps Script /exec) -->
+  <div class="modal" id="feedbackModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close reviews and feedback"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle">
+      <div class="modal-head-row">
+        <h3 id="feedbackModalTitle">Reviews &amp; Feedback</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-scroll no-scrollbar">
+        <form class="modal-form" id="feedbackForm" novalidate>
+          <fieldset class="modal-fieldset" id="feedbackRatingFieldset">
+            <legend>Your rating *</legend>
+            <div class="star-rating" id="feedbackStarRating">
+              <label class="star-option" data-star="1"><input type="radio" id="feedbackRating1" name="rating" value="1" required><span aria-hidden="true">&#9733;</span><span class="sr-only">1 star</span></label>
+              <label class="star-option" data-star="2"><input type="radio" name="rating" value="2"><span aria-hidden="true">&#9733;</span><span class="sr-only">2 stars</span></label>
+              <label class="star-option" data-star="3"><input type="radio" name="rating" value="3"><span aria-hidden="true">&#9733;</span><span class="sr-only">3 stars</span></label>
+              <label class="star-option" data-star="4"><input type="radio" name="rating" value="4"><span aria-hidden="true">&#9733;</span><span class="sr-only">4 stars</span></label>
+              <label class="star-option" data-star="5"><input type="radio" name="rating" value="5"><span aria-hidden="true">&#9733;</span><span class="sr-only">5 stars</span></label>
+            </div>
+            <div class="star-meta-row">
+              <span id="feedbackRatingText">Select a rating</span>
+            </div>
+            <div class="modal-status modal-status--error" id="feedbackRatingError" role="alert" hidden></div>
+          </fieldset>
+
+          <div class="modal-field">
+            <label for="feedbackName">Name (optional)</label>
+            <input class="modal-input" id="feedbackName" name="name" type="text" maxlength="60" placeholder="Your name" autocomplete="name">
+          </div>
+
+          <div class="modal-field">
+            <label for="feedbackReview">Review or suggestion (optional)</label>
+            <textarea class="modal-textarea" id="feedbackReview" name="review" maxlength="1000" rows="3" placeholder="Tell us what's working or what could be better…"></textarea>
+            <div class="char-count" id="feedbackReviewCount">0 / 1000</div>
+          </div>
+
+          <div class="hp-field" aria-hidden="true">
+            <label for="feedbackWebsite">Website</label>
+            <input id="feedbackWebsite" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+
+          <div class="modal-status modal-status--success" id="feedbackSuccess" role="status" aria-live="polite" hidden></div>
+          <div class="modal-status modal-status--error" id="feedbackError" role="alert" hidden></div>
+
+          <div class="modal-actions">
+            <button class="modal-cancel" type="button" data-modal-close>Close</button>
+            <button class="modal-primary" id="btnSubmitFeedback" type="submit">Submit feedback</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- SINGLE APP-WIDE TOAST -->
+  <div class="toast" id="appToast" role="status" aria-live="polite"></div>
+
 </div>
 
 <script src="./app.js"></script>
