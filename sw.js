@@ -1,13 +1,16 @@
 'use strict';
 
-const CACHE_NAME = 'ai-daily-planner-v7';
+const CACHE_NAME = 'ai-daily-planner-v8';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css',
+  './styles.css',
   './app.js',
   './manifest.webmanifest',
+  './assets/avatar.jpg',
+  './assets/hero-art.png',
+  './assets/keynote.jpg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png'

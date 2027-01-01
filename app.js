@@ -1,10 +1,17 @@
 (() => {
   'use strict';
 
+  /* ==========================================================================
+     Constants & Endpoints (v1-compatible storage + Worker + Feedback webhook)
+     ========================================================================== */
+
   const STORAGE_KEYS = {
     data: 'ai_planner_data_v1',
     theme: 'ai_planner_theme',
-    model: 'ai_planner_model'
+    adpTheme: 'adp-theme',
+    model: 'ai_planner_model',
+    settings: 'ai_planner_settings_v2',
+    goals: 'ai_planner_goals_v2'
   };
 
   const DEFAULT_MODEL = 'gemini-helium';
@@ -13,9 +20,23 @@
   const FEEDBACK_TIMEOUT_MS = 25000;
   const FEEDBACK_NAME_MAX = 60;
   const FEEDBACK_REVIEW_MAX = 1000;
-  const CATEGORIES = ['Work', 'Learning', 'Creative', 'Personal'];
   const REQUEST_TIMEOUT_MS = 90000;
+  const CATEGORIES = ['Work', 'Learning', 'Creative', 'Personal'];
+  const CATEGORY_ICON = {
+    Work: '#i-briefcase',
+    Learning: '#i-book',
+    Creative: '#i-pen',
+    Personal: '#i-leaf'
+  };
   const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+  const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const DAY_SINGLE = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const DAY_MS = 86400000;
+  const RING_CIRCUMFERENCE = 251.33;
 
   const PLAN_JSON_SCHEMA = {
     type: 'object',
@@ -58,29 +79,55 @@
     additionalProperties: false
   };
 
-  const state = {
-    dayOffset: 0, // -1 Yesterday, 0 Today, +1 Tomorrow
-    data: { version: 1, days: {} },
-    theme: 'dark',
-    model: DEFAULT_MODEL,
-    editingTaskId: null,
-    editingPriorityId: null,
-    proposal: null, // In-memory only until Approve & Schedule
-    isGenerating: false,
-    recognition: null,
-    isRecording: false,
-    userStoppedVoice: true,
-    voiceRestartTimer: null,
-    voiceRestartCount: 0,
-    deferredInstallPrompt: null,
-    isSubmittingFeedback: false
+  const FRAMEWORK_HINTS = {
+    freeform: 'No framework — just say what matters today.',
+    okrs: 'Drafting around outcomes and key results.',
+    '12week': 'Pacing goals into 12-week sprints.',
+    timeblocking: 'Grouping deep work into protected blocks.'
   };
 
-  const dom = {};
+  const DEFAULT_SETTINGS = {
+    userName: 'Gideon',
+    timelineSpacing: 'Airy',
+    framework: '12week',
+    reminders: {
+      planReady: true,
+      nudges: true,
+      eveningReset: false
+    },
+    lastBackupAt: ''
+  };
 
-  /* ---------------------------------- */
-  /* Safe DOM helpers (no innerHTML)    */
-  /* ---------------------------------- */
+  function getDefaultGoals() {
+    const year = new Date().getFullYear();
+    return {
+      year,
+      title: 'Launch AI Planner v1',
+      targetLabel: `19 Jan ${year}`,
+      savedFromLive: false,
+      milestones: [
+        { id: 'm1', title: 'Onboarding flow polished', pct: 80, done: true },
+        { id: 'm2', title: 'Launch story locked', pct: 45, done: false }
+      ],
+      sprints: [
+        { id: 's1', title: 'Polish Live AI flow', doneSteps: 3, totalSteps: 5, done: true },
+        { id: 's2', title: 'Launch runway', doneSteps: 1, totalSteps: 4, done: false }
+      ],
+      todayTasks: [
+        { id: 'gt1', title: 'Draft launch post', category: 'Creative', durationMinutes: 45, checked: true },
+        { id: 'gt2', title: 'Test Live AI flow', category: 'Work', durationMinutes: 45, checked: false }
+      ]
+    };
+  }
+
+  /* ==========================================================================
+     DOM & SVG Helpers (XSS-safe: no untrusted innerHTML)
+     ========================================================================== */
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -89,6 +136,8 @@
         node.className = value;
       } else if (key === 'textContent') {
         node.textContent = value;
+      } else if (key === 'style' && typeof value === 'object') {
+        Object.assign(node.style, value);
       } else if (key.startsWith('on') && typeof value === 'function') {
         node.addEventListener(key.slice(2).toLowerCase(), value);
       } else if (key === 'checked' || key === 'disabled' || key === 'hidden' || key === 'selected' || key === 'required') {
@@ -109,49 +158,25 @@
     return node;
   }
 
-  function clear(node) {
-    node.replaceChildren();
-  }
-
-  function svgIcon(paths, size = 14) {
+  function svgUse(href, className = 'ic') {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.3');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('class', className);
     svg.setAttribute('aria-hidden', 'true');
-    for (const def of paths) {
-      const shape = document.createElementNS(NS, def.tag || 'path');
-      for (const [k, v] of Object.entries(def)) {
-        if (k !== 'tag') shape.setAttribute(k, String(v));
-      }
-      svg.appendChild(shape);
-    }
+    const use = document.createElementNS(NS, 'use');
+    use.setAttribute('href', href);
+    svg.appendChild(use);
     return svg;
   }
 
-  const ICONS = {
-    check: () => svgIcon([{ d: 'M20 6L9 17l-5-5' }], 14),
-    edit: () => svgIcon([{ d: 'M12 20h9' }, { d: 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z' }], 14),
-    trash: () => svgIcon([
-      { tag: 'polyline', points: '3 6 5 6 21 6' },
-      { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' },
-      { d: 'M10 11v6' },
-      { d: 'M14 11v6' },
-      { d: 'M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2' }
-    ], 14),
-    plus: () => svgIcon([{ d: 'M12 5v14' }, { d: 'M5 12h14' }], 13),
-    close: () => svgIcon([{ d: 'M18 6L6 18' }, { d: 'M6 6l12 12' }], 14)
-  };
+  /* ==========================================================================
+     Date, Time & Storage Helpers (preserves v1 YYYY-MM-DD localStorage schema)
+     ========================================================================== */
 
-  /* ---------------------------------- */
-  /* Local Date & Time Helpers          */
-  /* ---------------------------------- */
+  function startOfDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
   function getLocalDateWithOffset(offsetDays) {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
@@ -164,17 +189,28 @@
     return `${y}-${m}-${d}`;
   }
 
-  function formatReadableDate(date) {
-    return date.toLocaleDateString(undefined, {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
+  function parseISODate(iso) {
+    const parts = (iso || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+  }
+
+  function formatDateLabel(date) {
+    return `${DAY_SHORT[date.getDay()]}, ${date.getDate()} ${MONTH_SHORT[date.getMonth()]} ${date.getFullYear()}`;
+  }
+
+  function formatEyebrowDate(date) {
+    return `${DAY_SHORT[date.getDay()]} · ${date.getDate()} ${MONTH_SHORT[date.getMonth()]}`;
   }
 
   function formatLocalTimeHHMM(date) {
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function format12Hour(hours, minutes) {
+    const period = hours >= 12 ? 'PM' : 'AM';
+    const hour12 = ((hours + 11) % 12) + 1;
+    return `${hour12}:${String(minutes).padStart(2, '0')} ${period}`;
   }
 
   function formatHourLabel(hour24) {
@@ -196,26 +232,28 @@
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   }
 
-  function formatRange(startTime, durationMinutes) {
+  function formatRange12(startTime, durationMinutes) {
     const startMin = timeToMinutes(startTime);
-    const rawEnd = startMin + durationMinutes;
-    const endLabel = rawEnd >= 1440 ? '23:59+' : minutesToHHMM(rawEnd);
-    return `${startTime}–${endLabel}`;
+    const endMin = Math.min(1439, startMin + durationMinutes);
+    const sh = Math.floor(startMin / 60);
+    const sm = startMin % 60;
+    const eh = Math.floor(endMin / 60);
+    const em = endMin % 60;
+    const startPeriod = sh >= 12 ? 'PM' : 'AM';
+    const endPeriod = eh >= 12 ? 'PM' : 'AM';
+    const s12 = `${((sh + 11) % 12) + 1}:${String(sm).padStart(2, '0')}`;
+    const e12 = `${((eh + 11) % 12) + 1}:${String(em).padStart(2, '0')} ${endPeriod}`;
+    if (startPeriod === endPeriod) {
+      return `${s12} – ${e12}`;
+    }
+    return `${s12} ${startPeriod} – ${e12}`;
   }
 
   function formatDuration(minutes) {
-    if (minutes < 60) return `${minutes}m`;
+    if (minutes < 60) return `${minutes} min`;
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    return m === 0 ? `${h}h` : `${h}h ${m}m`;
-  }
-
-  function getActiveDate() {
-    return getLocalDateWithOffset(state.dayOffset);
-  }
-
-  function getActiveDateKey() {
-    return toLocalDateKey(getActiveDate());
+    return m === 0 ? `${h * 60} min` : `${h}h ${m}m`;
   }
 
   function makeId(prefix) {
@@ -233,9 +271,6 @@
     return a1 < b2 && a2 > b1;
   }
 
-  /* ---------------------------------- */
-  /* Storage & Validation               */
-  /* ---------------------------------- */
   function safeGetStorage(key) {
     try {
       return window.localStorage.getItem(key);
@@ -249,24 +284,33 @@
       window.localStorage.setItem(key, value);
       return true;
     } catch {
-      showToast('Could not save to browser storage.', 'error');
+      showToast($('#phone-home'), 'Could not save to browser storage.');
       return false;
     }
   }
 
   function normalizeCategory(value) {
-    return CATEGORIES.includes(value) ? value : 'Work';
+    if (typeof value !== 'string') return 'Work';
+    const found = CATEGORIES.find((c) => c.toLowerCase() === value.trim().toLowerCase());
+    return found || 'Work';
   }
 
   function normalizePriority(item) {
     if (!item || typeof item !== 'object') return null;
     const text = typeof item.text === 'string' ? item.text.trim().slice(0, 120) : '';
     if (!text) return null;
-    return {
+    const out = {
       id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : makeId('p'),
       text,
       done: Boolean(item.done)
     };
+    if (typeof item.category === 'string' && CATEGORIES.includes(normalizeCategory(item.category))) {
+      out.category = normalizeCategory(item.category);
+    }
+    if (Number.isFinite(Number(item.durationMinutes)) && Number(item.durationMinutes) > 0) {
+      out.durationMinutes = Math.round(Number(item.durationMinutes));
+    }
+    return out;
   }
 
   function normalizeTask(item) {
@@ -276,7 +320,7 @@
     const duration = Number(item.durationMinutes);
     if (!title || !TIME_RE.test(startTime) || !Number.isFinite(duration)) return null;
     const clampedDur = Math.max(15, Math.min(720, Math.round(duration)));
-    return {
+    const out = {
       id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : makeId('t'),
       startTime,
       title,
@@ -284,6 +328,16 @@
       durationMinutes: clampedDur,
       done: Boolean(item.done)
     };
+    if (item.tentative) out.tentative = true;
+    return out;
+  }
+
+  function sortTasksInPlace(tasks) {
+    tasks.sort((a, b) => {
+      const diff = timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
+      if (diff !== 0) return diff;
+      return a.title.localeCompare(b.title);
+    });
   }
 
   function normalizePlannerData(raw) {
@@ -308,35 +362,33 @@
     return out;
   }
 
-  function sortTasksInPlace(tasks) {
-    tasks.sort((a, b) => {
-      const diff = timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
-      if (diff !== 0) return diff;
-      return a.title.localeCompare(b.title);
-    });
-  }
+  /* ==========================================================================
+     Application State
+     ========================================================================== */
 
-  function loadState() {
-    const savedTheme = safeGetStorage(STORAGE_KEYS.theme);
-    state.theme = savedTheme === 'light' ? 'light' : 'dark';
-    applyTheme(state.theme, false);
+  const state = {
+    activeDateKey: toLocalDateKey(new Date()),
+    activeFilter: 'all',
+    data: { version: 1, days: {} },
+    model: DEFAULT_MODEL,
+    settings: { ...DEFAULT_SETTINGS, reminders: { ...DEFAULT_SETTINGS.reminders } },
+    goals: getDefaultGoals(),
+    editingTaskId: null,
+    editingPriorityId: null,
+    proposal: null,
+    isGenerating: false,
+    recognition: null,
+    isRecording: false,
+    userStoppedVoice: true,
+    voiceRestartTimer: null,
+    voiceRestartCount: 0,
+    deferredInstallPrompt: null,
+    isSubmittingFeedback: false,
+    scheduleAligned: false
+  };
 
-    const savedModel = safeGetStorage(STORAGE_KEYS.model);
-    const candidateModel = savedModel && savedModel.trim() ? savedModel.trim() : DEFAULT_MODEL;
-    state.model = /^gemini-(2\.5|2\.0|1\.5)-/i.test(candidateModel) ? DEFAULT_MODEL : candidateModel;
-
-    const rawData = safeGetStorage(STORAGE_KEYS.data);
-    if (rawData) {
-      try {
-        state.data = normalizePlannerData(JSON.parse(rawData));
-      } catch {
-        state.data = { version: 1, days: {} };
-      }
-    }
-  }
-
-  function saveData() {
-    safeSetStorage(STORAGE_KEYS.data, JSON.stringify(state.data));
+  function getActiveDateObj() {
+    return parseISODate(state.activeDateKey) || startOfDay(new Date());
   }
 
   function getDayBucket(dateKey, createIfMissing = false) {
@@ -354,493 +406,481 @@
     }
   }
 
-  /* ---------------------------------- */
-  /* Theme & Toast                      */
-  /* ---------------------------------- */
-  function applyTheme(theme, persist = true) {
-    const next = theme === 'light' ? 'light' : 'dark';
-    state.theme = next;
-    document.documentElement.setAttribute('data-theme', next);
-    const metaTheme = document.getElementById('meta-theme-color');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', next === 'light' ? '#F1F5F9' : '#0B132B');
+  function saveData() {
+    safeSetStorage(STORAGE_KEYS.data, JSON.stringify(state.data));
+  }
+
+  function saveSettings() {
+    safeSetStorage(STORAGE_KEYS.settings, JSON.stringify(state.settings));
+  }
+
+  function saveGoalsState() {
+    safeSetStorage(STORAGE_KEYS.goals, JSON.stringify(state.goals));
+  }
+
+  function loadState() {
+    const savedModel = safeGetStorage(STORAGE_KEYS.model);
+    const candidateModel = savedModel && savedModel.trim() ? savedModel.trim() : DEFAULT_MODEL;
+    state.model = /^gemini-(2\.5|2\.0|1\.5)-/i.test(candidateModel) ? DEFAULT_MODEL : candidateModel;
+
+    const rawData = safeGetStorage(STORAGE_KEYS.data);
+    if (rawData) {
+      try {
+        state.data = normalizePlannerData(JSON.parse(rawData));
+      } catch {
+        state.data = { version: 1, days: {} };
+      }
     }
-    if (dom.btnThemeToggle) {
-      dom.btnThemeToggle.setAttribute(
-        'aria-label',
-        next === 'light' ? 'Switch to dark mode' : 'Switch to light mode'
-      );
+
+    const rawSettings = safeGetStorage(STORAGE_KEYS.settings);
+    if (rawSettings) {
+      try {
+        const parsed = JSON.parse(rawSettings);
+        if (parsed && typeof parsed === 'object') {
+          state.settings = {
+            userName: typeof parsed.userName === 'string' && parsed.userName.trim() ? parsed.userName.trim().slice(0, 40) : DEFAULT_SETTINGS.userName,
+            timelineSpacing: parsed.timelineSpacing === 'Compact' ? 'Compact' : 'Airy',
+            framework: FRAMEWORK_HINTS[parsed.framework] ? parsed.framework : DEFAULT_SETTINGS.framework,
+            reminders: {
+              planReady: parsed.reminders?.planReady !== false,
+              nudges: parsed.reminders?.nudges !== false,
+              eveningReset: Boolean(parsed.reminders?.eveningReset)
+            },
+            lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : ''
+          };
+        }
+      } catch {
+        // Keep defaults.
+      }
     }
-    if (dom.btnThemeDark && dom.btnThemeLight) {
-      dom.btnThemeDark.classList.toggle('is-active', next === 'dark');
-      dom.btnThemeLight.classList.toggle('is-active', next === 'light');
-    }
-    if (persist) {
-      safeSetStorage(STORAGE_KEYS.theme, next);
+
+    const rawGoals = safeGetStorage(STORAGE_KEYS.goals);
+    if (rawGoals) {
+      try {
+        const parsed = JSON.parse(rawGoals);
+        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.milestones) && Array.isArray(parsed.sprints)) {
+          state.goals = {
+            ...getDefaultGoals(),
+            ...parsed
+          };
+        }
+      } catch {
+        // Keep defaults.
+      }
     }
   }
 
-  function showToast(message, type = 'info') {
-    while (dom.toastRegion.children.length >= 2) {
-      dom.toastRegion.firstElementChild.remove();
-    }
-    const toast = el('div', {
-      className: `toast toast--${type}`,
-      textContent: message
+  /* ==========================================================================
+     Responsive 9:16 Phone Scaling
+     ========================================================================== */
+
+  const PHONE_W = 420;
+  const PHONE_H = PHONE_W * 16 / 9;
+
+  function fitPhones() {
+    $$('.screen-card').forEach((card) => {
+      const width = card.clientWidth;
+      const phone = $('.phone', card);
+      const scaler = $('.phone-scaler', card);
+      if (!width || !phone || !scaler) return;
+      const scale = Math.min(1, width / PHONE_W);
+      phone.style.transform = `scale(${scale})`;
+      scaler.style.height = `${PHONE_H * scale}px`;
     });
-    dom.toastRegion.appendChild(toast);
-    window.setTimeout(() => {
-      toast.remove();
-    }, 3000);
   }
 
-  /* ---------------------------------- */
-  /* Rendering                          */
-  /* ---------------------------------- */
-  function renderAll() {
-    renderHeaderAndMode();
-    renderDateBar();
-    renderProgress();
-    renderPriorities();
-    renderProposal();
-    renderSchedule();
+  /* ==========================================================================
+     Toasts, Board Navigation & Reusable In-Phone Modals
+     ========================================================================== */
+
+  const toastTimers = new WeakMap();
+
+  function showToast(phone, message) {
+    const targetPhone = phone || $('#phone-home');
+    if (!targetPhone) return;
+    const toast = $('.toast', targetPhone);
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('is-show');
+    clearTimeout(toastTimers.get(toast));
+    toastTimers.set(toast, setTimeout(() => toast.classList.remove('is-show'), 2800));
   }
 
-  function renderHeaderAndMode() {
-    dom.aiModeBadge.textContent = 'LIVE AI';
-    dom.aiModeBadge.className = 'mode-badge mode-badge--live';
-    dom.aiModeHint.textContent = `Powered by ${DEFAULT_MODEL} via secure proxy.`;
-    dom.headerModeSubtitle.textContent = 'Live AI · Offline-ready';
+  function pulseTarget(target) {
+    target.classList.remove('is-target');
+    void target.offsetWidth;
+    target.classList.add('is-target');
+    clearTimeout(target._pulseTimer);
+    target._pulseTimer = setTimeout(() => target.classList.remove('is-target'), 1500);
   }
 
-  function renderDateBar() {
-    const date = getActiveDate();
-    const key = toLocalDateKey(date);
-    dom.activeDateLabel.textContent = formatReadableDate(date);
-    dom.activeDateKey.textContent = `Local date: ${key}`;
+  function goTo(id, origin) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    if (origin && target.contains(origin)) {
+      pulseTarget(target);
+      return;
+    }
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    pulseTarget(target);
+  }
 
-    document.querySelectorAll('[data-day-offset]').forEach((btn) => {
-      const active = Number(btn.getAttribute('data-day-offset')) === state.dayOffset;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', String(active));
+  const modalState = new WeakMap();
+
+  function openInPhoneModal(modal, focusTarget = null) {
+    if (!modal) return;
+    const info = modalState.get(modal) || {};
+    info.lastFocused = document.activeElement;
+    clearTimeout(info.closeTimer);
+    modal.hidden = false;
+    requestAnimationFrame(() => modal.classList.add('is-open'));
+    modalState.set(modal, info);
+    const toFocus = focusTarget || $('input:not([type="hidden"]), button.modal-cancel, button', modal);
+    if (toFocus && typeof toFocus.focus === 'function') {
+      toFocus.focus({ preventScroll: true });
+    }
+  }
+
+  function closeInPhoneModal(modal) {
+    if (!modal || modal.hidden) return;
+    const info = modalState.get(modal) || {};
+    modal.classList.remove('is-open');
+    clearTimeout(info.closeTimer);
+    info.closeTimer = setTimeout(() => {
+      modal.hidden = true;
+      if (info.lastFocused && typeof info.lastFocused.focus === 'function') {
+        info.lastFocused.focus({ preventScroll: true });
+      }
+    }, 190);
+    modalState.set(modal, info);
+  }
+
+  function bindInPhoneModals() {
+    $$('.modal').forEach((modal) => {
+      $$('[data-modal-close]', modal).forEach((btn) => {
+        btn.addEventListener('click', () => closeInPhoneModal(modal));
+      });
+    });
+
+    $$('.phone').forEach((phone) => {
+      phone.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const openModals = $$('.modal:not([hidden])', phone);
+        if (openModals.length > 0) {
+          event.stopPropagation();
+          closeInPhoneModal(openModals[openModals.length - 1]);
+        }
+      });
     });
   }
 
-  function renderProgress() {
-    const day = getDayBucket(getActiveDateKey(), false);
+  function updateStatusbarClock() {
+    const now = new Date();
+    const label = `${((now.getHours() + 11) % 12) + 1}:${String(now.getMinutes()).padStart(2, '0')}`;
+    $$('.status-time').forEach((node) => {
+      node.textContent = label;
+    });
+  }
+
+  /* ==========================================================================
+     01 · Home (Week Strip, Carry Over, Top 3 Priorities, Progress, Categories)
+     ========================================================================== */
+
+  const home = $('#phone-home');
+  const priorityModal = $('#priorityModal');
+  const homeSearchModal = $('#homeSearchModal');
+
+  function getWeekDatesFor(dateObj) {
+    const dayOfWeek = (dateObj.getDay() + 6) % 7; // Mon=0..Sun=6
+    const monday = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - dayOfWeek);
+    const list = [];
+    for (let i = 0; i < 7; i++) {
+      list.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+    }
+    return list;
+  }
+
+  function renderHome() {
+    if (!home) return;
+    const activeDate = getActiveDateObj();
+    const activeKey = state.activeDateKey;
+    const todayKey = toLocalDateKey(new Date());
+    const day = getDayBucket(activeKey, false);
+
+    const greeting = $('#homeGreeting', home);
+    const dateNode = $('#homeDate', home);
+    if (greeting) greeting.textContent = `Hello, ${state.settings.userName}`;
+    if (dateNode) dateNode.textContent = formatDateLabel(activeDate);
+
+    // Week strip
+    const weekStrip = $('#weekStrip', home);
+    if (weekStrip) {
+      const week = getWeekDatesFor(activeDate);
+      const frag = document.createDocumentFragment();
+      weekStrip.setAttribute('aria-label', `Week of ${week[0].getDate()} ${MONTH_LONG[week[0].getMonth()]} ${week[0].getFullYear()}`);
+      week.forEach((d) => {
+        const key = toLocalDateKey(d);
+        const isToday = key === todayKey;
+        const isSelected = key === activeKey;
+        const isOtherMonth = d.getMonth() !== activeDate.getMonth();
+        const bucket = state.data.days[key];
+        const hasItems = Boolean(bucket && (bucket.tasks.length > 0 || bucket.priorities.length > 0));
+        const classes = ['day'];
+        if (isToday) classes.push('is-today');
+        if (isSelected) classes.push('is-selected');
+        if (isOtherMonth) classes.push('is-next-month');
+        if (hasItems) classes.push('has-items');
+
+        const btn = el('button', {
+          type: 'button',
+          className: classes.join(' '),
+          'aria-label': `${DAY_LONG[d.getDay()]} ${d.getDate()} ${MONTH_LONG[d.getMonth()]}`,
+          'aria-current': isSelected ? 'date' : null,
+          onclick: () => {
+            state.activeDateKey = key;
+            state.scheduleAligned = false;
+            renderAll();
+          }
+        }, [
+          el('span', { className: 'dow', textContent: DAY_SINGLE[d.getDay()] }),
+          el('span', { className: 'dom', textContent: String(d.getDate()) })
+        ]);
+        frag.appendChild(btn);
+      });
+      weekStrip.replaceChildren(frag);
+    }
+
+    // Carry-over button state based on yesterday's unfinished items
+    const carryBtn = $('#carryBtn', home);
+    if (carryBtn) {
+      const yesterdayKey = toLocalDateKey(getLocalDateWithOffset(-1));
+      const yesterday = state.data.days[yesterdayKey];
+      const unfinishedCount = yesterday
+        ? yesterday.tasks.filter((t) => !t.done).length + yesterday.priorities.filter((p) => !p.done).length
+        : 0;
+      carryBtn.classList.remove('is-done');
+      const labelSpan = $('span', carryBtn);
+      const useEl = $('use', carryBtn);
+      if (useEl) useEl.setAttribute('href', '#i-restore');
+      if (labelSpan) {
+        labelSpan.textContent = unfinishedCount > 0
+          ? `Carry over ${unfinishedCount} unfinished`
+          : 'Carry over unfinished';
+      }
+    }
+
+    // Top 3 Priorities
+    const prioCount = $('#prioCount', home);
+    const prioList = $('#prioList', home);
+    const prioAddBtn = $('#prioAddBtn', home);
+    const donePrios = day.priorities.filter((p) => p.done).length;
+    if (prioCount) {
+      prioCount.textContent = `${donePrios}/${day.priorities.length || 3}`;
+      prioCount.classList.toggle('is-complete', day.priorities.length > 0 && donePrios === day.priorities.length);
+    }
+    if (prioAddBtn) {
+      prioAddBtn.hidden = day.priorities.length >= 3;
+    }
+
+    if (prioList) {
+      if (day.priorities.length === 0) {
+        prioList.replaceChildren(
+          el('div', { className: 'prio-empty' }, [
+            el('span', { textContent: 'No priorities yet. Pick up to 3 outcomes for this day.' }),
+            el('button', {
+              type: 'button',
+              className: 'prio-empty-cta',
+              onclick: () => openPriorityModal(null)
+            }, [
+              svgUse('#i-plus'),
+              el('span', { textContent: 'Add priority' })
+            ])
+          ])
+        );
+      } else {
+        const fallbackCats = ['work', 'learning', 'creative'];
+        const frag = document.createDocumentFragment();
+        day.priorities.forEach((prio, idx) => {
+          const catClass = prio.category ? prio.category.toLowerCase() : fallbackCats[idx % fallbackCats.length];
+          const catText = prio.category || `Priority ${idx + 1}`;
+          const durText = prio.durationMinutes ? `· ${prio.durationMinutes} min` : (prio.done ? '· Done' : '· Focus');
+
+          const checkbox = el('input', {
+            type: 'checkbox',
+            className: 'sr-only prio-input',
+            checked: prio.done,
+            onchange: () => togglePriority(prio.id)
+          });
+
+          const row = el('label', { className: `prio-row ${catClass}${prio.done ? ' is-done' : ''}` }, [
+            checkbox,
+            el('span', { className: 'check', 'aria-hidden': 'true' }, svgUse('#i-check', 'ic ic-xs')),
+            el('span', { className: 'prio-copy' }, [
+              el('span', { className: 'prio-title', textContent: prio.text }),
+              el('span', { className: 'prio-meta' }, [
+                el('i', { className: 'cat-dot' }),
+                el('b', { className: 'cat-text', textContent: catText }),
+                el('span', { textContent: durText })
+              ])
+            ])
+          ]);
+
+          const editBtn = el('button', {
+            type: 'button',
+            className: 'prio-edit-btn',
+            'aria-label': `Edit priority ${prio.text}`,
+            title: 'Edit priority',
+            onclick: () => openPriorityModal(prio.id)
+          }, svgUse('#i-pen'));
+
+          frag.appendChild(el('div', { className: 'prio-row-wrap' }, [row, editBtn]));
+        });
+        prioList.replaceChildren(frag);
+      }
+    }
+
+    // Daily Progress Ring (matches v1: priorities + tasks)
     const total = day.priorities.length + day.tasks.length;
-    const completed =
-      day.priorities.filter((p) => p.done).length +
-      day.tasks.filter((t) => t.done).length;
+    const completed = donePrios + day.tasks.filter((t) => t.done).length;
     const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
+    const offset = RING_CIRCUMFERENCE * (1 - pct / 100);
 
-    dom.progressStats.textContent = `${completed} / ${total} · ${pct}%`;
-    dom.progressFill.style.width = `${pct}%`;
-    dom.progressBarWrap.setAttribute('aria-valuenow', String(pct));
+    const progressCard = $('#progressCard', home);
+    const ringFill = $('#ringFill', home);
+    const ringNum = $('#ringNum', home);
+    const progressSub = $('#progressSub', home);
+
+    if (progressCard) progressCard.setAttribute('aria-label', `Daily Progress: ${pct} percent`);
+    if (ringFill) {
+      ringFill.style.animation = 'none';
+      ringFill.style.strokeDashoffset = offset.toFixed(2);
+    }
+    if (ringNum) {
+      ringNum.replaceChildren(document.createTextNode(String(pct)), el('span', { textContent: '%' }));
+    }
+    if (progressSub) {
+      progressSub.textContent = `${completed} of ${total} ${total === 1 ? 'item' : 'items'} done`;
+    }
+
+    // Category Counts
+    const counts = { Work: 0, Learning: 0, Creative: 0, Personal: 0 };
+    day.tasks.forEach((t) => {
+      if (counts[t.category] !== undefined) counts[t.category] += 1;
+    });
+    const setText = (id, val) => {
+      const n = $(id, home);
+      if (n) n.textContent = String(val);
+    };
+    setText('#catCountWork', counts.Work);
+    setText('#catCountLearning', counts.Learning);
+    setText('#catCountCreative', counts.Creative);
+    setText('#catCountPersonal', counts.Personal);
   }
 
-  function renderPriorities() {
-    const key = getActiveDateKey();
-    const day = getDayBucket(key, false);
-    clear(dom.prioritiesList);
+  function openPriorityModal(priorityId = null) {
+    if (!priorityModal) return;
+    state.editingPriorityId = priorityId;
+    const titleEl = $('#priorityModalTitle', priorityModal);
+    const inputEl = $('#priorityTextInput', priorityModal);
+    const errorEl = $('#priorityFormError', priorityModal);
+    const delBtn = $('#priorityDeleteBtn', priorityModal);
 
-    dom.prioritiesCount.textContent = `${day.priorities.length} / 3`;
-    dom.priorityAddForm.hidden = day.priorities.length >= 3;
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
 
-    if (day.priorities.length === 0) {
-      dom.prioritiesList.appendChild(
-        el('li', {
-          className: 'priority-empty',
-          textContent: 'No priorities yet. Pick up to 3 outcomes that matter most.'
-        })
-      );
+    if (priorityId) {
+      const day = getDayBucket(state.activeDateKey, false);
+      const item = day.priorities.find((p) => p.id === priorityId);
+      if (!item) return;
+      if (titleEl) titleEl.textContent = 'Edit Priority';
+      if (inputEl) inputEl.value = item.text;
+      if (delBtn) delBtn.hidden = false;
+    } else {
+      if (titleEl) titleEl.textContent = 'Add Priority';
+      if (inputEl) inputEl.value = '';
+      if (delBtn) delBtn.hidden = true;
+    }
+    openInPhoneModal(priorityModal, inputEl);
+  }
+
+  function handleSavePriority(event) {
+    event.preventDefault();
+    const inputEl = $('#priorityTextInput', priorityModal);
+    const errorEl = $('#priorityFormError', priorityModal);
+    const clean = inputEl ? inputEl.value.trim().slice(0, 120) : '';
+    if (!clean) {
+      if (errorEl) {
+        errorEl.textContent = 'Please enter a priority outcome.';
+        errorEl.hidden = false;
+      }
+      if (inputEl) inputEl.focus();
       return;
     }
 
-    day.priorities.forEach((prio, index) => {
-      if (state.editingPriorityId === prio.id) {
-        const input = el('input', {
-          type: 'text',
-          className: 'text-input',
-          value: prio.text,
-          maxlength: '120',
-          'aria-label': 'Edit priority'
-        });
-        const saveEdit = () => {
-          const updated = input.value.trim();
-          if (!updated) {
-            state.editingPriorityId = null;
-            renderPriorities();
-            return;
-          }
-          const bucket = getDayBucket(key, true);
-          const target = bucket.priorities.find((p) => p.id === prio.id);
-          if (target) {
-            target.text = updated.slice(0, 120);
-            saveData();
-          }
-          state.editingPriorityId = null;
-          renderPriorities();
-        };
-        const form = el('form', {
-          className: 'priority-item',
-          onsubmit: (e) => {
-            e.preventDefault();
-            saveEdit();
-          }
-        }, [
-          input,
-          el('button', { type: 'submit', className: 'btn btn-primary btn-sm', textContent: 'Save' }),
-          el('button', {
-            type: 'button',
-            className: 'priority-del',
-            'aria-label': 'Cancel editing priority',
-            onclick: () => {
-              state.editingPriorityId = null;
-              renderPriorities();
-            }
-          }, ICONS.close())
-        ]);
-        const li = el('li', {}, form);
-        dom.prioritiesList.appendChild(li);
-        window.requestAnimationFrame(() => input.focus());
+    const key = state.activeDateKey;
+    const day = getDayBucket(key, true);
+
+    if (state.editingPriorityId) {
+      const target = day.priorities.find((p) => p.id === state.editingPriorityId);
+      if (target) {
+        target.text = clean;
+        saveData();
+        showToast(home, 'Priority updated.');
+      }
+    } else {
+      if (day.priorities.length >= 3) {
+        if (errorEl) {
+          errorEl.textContent = 'Maximum of 3 priorities per day.';
+          errorEl.hidden = false;
+        }
         return;
       }
-
-      const checkBtn = el('button', {
-        type: 'button',
-        className: `check-btn${prio.done ? ' is-checked' : ''}`,
-        'aria-label': prio.done ? `Mark "${prio.text}" incomplete` : `Mark "${prio.text}" complete`,
-        'aria-pressed': String(prio.done),
-        onclick: () => togglePriority(prio.id)
-      }, prio.done ? ICONS.check() : null);
-
-      const editBtn = el('button', {
-        type: 'button',
-        className: 'task-icon-btn',
-        'aria-label': `Edit priority "${prio.text}"`,
-        title: 'Edit priority',
-        onclick: () => {
-          state.editingPriorityId = prio.id;
-          renderPriorities();
+      const exists = day.priorities.some((p) => p.text.trim().toLowerCase() === clean.toLowerCase());
+      if (exists) {
+        if (errorEl) {
+          errorEl.textContent = 'That priority is already on your list.';
+          errorEl.hidden = false;
         }
-      }, ICONS.edit());
-
-      const delBtn = el('button', {
-        type: 'button',
-        className: 'priority-del',
-        'aria-label': `Delete priority "${prio.text}"`,
-        title: 'Delete priority',
-        onclick: () => deletePriority(prio.id)
-      }, ICONS.close());
-
-      dom.prioritiesList.appendChild(
-        el('li', { className: `priority-item${prio.done ? ' is-done' : ''}` }, [
-          checkBtn,
-          el('span', { className: 'priority-num', textContent: `${index + 1}.` }),
-          el('span', { className: 'priority-text', textContent: prio.text }),
-          editBtn,
-          delBtn
-        ])
-      );
-    });
-  }
-
-  function renderSchedule() {
-    const key = getActiveDateKey();
-    const day = getDayBucket(key, false);
-    const currentHour = state.dayOffset === 0 ? new Date().getHours() : -1;
-
-    clear(dom.hoursList);
-
-    for (let hour = 0; hour < 24; hour++) {
-      const hourStartMin = hour * 60;
-      const hourEndMin = hourStartMin + 60;
-
-      const startingTasks = day.tasks.filter((t) => {
-        const s = timeToMinutes(t.startTime);
-        return s >= hourStartMin && s < hourEndMin;
-      });
-
-      const continuingTasks = day.tasks.filter((t) => {
-        const s = timeToMinutes(t.startTime);
-        const e = s + t.durationMinutes;
-        return s < hourStartMin && e > hourStartMin;
-      });
-
-      const bodyChildren = [];
-
-      for (const span of continuingTasks) {
-        bodyChildren.push(
-          el('div', {
-            className: 'span-hint',
-            textContent: `↳ Continues: ${span.title} (${formatRange(span.startTime, span.durationMinutes)})`
-          })
-        );
+        return;
       }
-
-      for (const task of startingTasks) {
-        bodyChildren.push(buildTaskCard(task));
-      }
-
-      const paddedHour = `${String(hour).padStart(2, '0')}:00`;
-      const addBtn = el('button', {
-        type: 'button',
-        className: 'hour-add-btn',
-        'aria-label': `Add task at ${formatHourLabel(hour)}`,
-        onclick: () => openTaskDialog(null, paddedHour)
-      }, [
-        ICONS.plus(),
-        el('span', { textContent: startingTasks.length > 0 ? 'Add another' : 'Add task' })
-      ]);
-
-      bodyChildren.push(addBtn);
-
-      const classes = ['hour-row'];
-      if (hour < 6) classes.push('is-overnight');
-      if (hour === currentHour) classes.push('is-current');
-
-      dom.hoursList.appendChild(
-        el('div', {
-          className: classes.join(' '),
-          id: `hour-row-${hour}`,
-          'data-hour': String(hour)
-        }, [
-          el('div', { className: 'hour-label', textContent: formatHourLabel(hour) }),
-          el('div', { className: 'hour-body' }, bodyChildren)
-        ])
-      );
+      day.priorities.push({ id: makeId('p'), text: clean, done: false });
+      saveData();
+      showToast(home, 'Priority added.');
     }
-  }
 
-  function buildTaskCard(task) {
-    const checkBtn = el('button', {
-      type: 'button',
-      className: `check-btn${task.done ? ' is-checked' : ''}`,
-      'aria-label': task.done ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`,
-      'aria-pressed': String(task.done),
-      onclick: () => toggleTask(task.id)
-    }, task.done ? ICONS.check() : null);
-
-    const catClass = `cat-chip cat-${task.category.toLowerCase()}`;
-
-    const editBtn = el('button', {
-      type: 'button',
-      className: 'task-icon-btn',
-      'aria-label': `Edit "${task.title}"`,
-      title: 'Edit task',
-      onclick: () => openTaskDialog(task.id)
-    }, ICONS.edit());
-
-    const delBtn = el('button', {
-      type: 'button',
-      className: 'task-icon-btn task-icon-btn--del',
-      'aria-label': `Delete "${task.title}"`,
-      title: 'Delete task',
-      onclick: () => deleteTask(task.id)
-    }, ICONS.trash());
-
-    return el('article', {
-      className: `task-card cat-border-${task.category}${task.done ? ' is-done' : ''}`
-    }, [
-      checkBtn,
-      el('div', { className: 'task-main' }, [
-        el('p', { className: 'task-title', textContent: task.title }),
-        el('div', { className: 'task-meta' }, [
-          el('span', { textContent: `${formatRange(task.startTime, task.durationMinutes)} · ${formatDuration(task.durationMinutes)}` }),
-          el('span', { className: catClass, textContent: task.category })
-        ])
-      ]),
-      el('div', { className: 'task-actions' }, [editBtn, delBtn])
-    ]);
-  }
-
-  /* ---------------------------------- */
-  /* CRUD: Priorities & Tasks           */
-  /* ---------------------------------- */
-  function addPriority(text) {
-    const clean = text.trim().slice(0, 120);
-    if (!clean) return;
-    const key = getActiveDateKey();
-    const day = getDayBucket(key, true);
-    if (day.priorities.length >= 3) {
-      showToast('Maximum of 3 priorities per day.', 'warning');
-      return;
-    }
-    const exists = day.priorities.some((p) => p.text.trim().toLowerCase() === clean.toLowerCase());
-    if (exists) {
-      showToast('That priority is already on your list.', 'warning');
-      return;
-    }
-    day.priorities.push({ id: makeId('p'), text: clean, done: false });
-    saveData();
-    renderPriorities();
-    renderProgress();
+    state.editingPriorityId = null;
+    closeInPhoneModal(priorityModal);
+    renderAll();
   }
 
   function togglePriority(id) {
-    const day = getDayBucket(getActiveDateKey(), false);
+    const day = getDayBucket(state.activeDateKey, false);
     const item = day.priorities.find((p) => p.id === id);
     if (!item) return;
     item.done = !item.done;
     saveData();
-    renderPriorities();
-    renderProgress();
+    renderAll();
   }
 
   function deletePriority(id) {
-    const key = getActiveDateKey();
+    const key = state.activeDateKey;
     const day = getDayBucket(key, false);
     day.priorities = day.priorities.filter((p) => p.id !== id);
     cleanupDayIfEmpty(key);
     saveData();
-    renderPriorities();
-    renderProgress();
+    renderAll();
+    showToast(home, 'Priority removed.');
   }
 
-  function toggleTask(id) {
-    const day = getDayBucket(getActiveDateKey(), false);
-    const task = day.tasks.find((t) => t.id === id);
-    if (!task) return;
-    task.done = !task.done;
-    saveData();
-    renderSchedule();
-    renderProgress();
-  }
-
-  function deleteTask(id) {
-    const key = getActiveDateKey();
-    const day = getDayBucket(key, false);
-    day.tasks = day.tasks.filter((t) => t.id !== id);
-    cleanupDayIfEmpty(key);
-    saveData();
-    renderSchedule();
-    renderProgress();
-    if (state.proposal && state.proposal.dateKey === key) {
-      recomputeProposalConflicts();
-      renderProposal();
-    }
-    showToast('Task deleted.', 'info');
-  }
-
-  function openTaskDialog(taskId = null, defaultStart = '09:00') {
-    state.editingTaskId = taskId;
-    dom.taskFormError.hidden = true;
-    dom.taskFormError.textContent = '';
-
-    if (taskId) {
-      const day = getDayBucket(getActiveDateKey(), false);
-      const task = day.tasks.find((t) => t.id === taskId);
-      if (!task) return;
-      dom.taskDialogTitle.textContent = 'Edit Task';
-      dom.taskTitleInput.value = task.title;
-      dom.taskStartInput.value = task.startTime;
-      dom.taskDurationInput.value = String(task.durationMinutes);
-      dom.taskCategoryInput.value = task.category;
-      dom.taskDoneInput.checked = task.done;
-      dom.taskDoneRow.hidden = false;
-      dom.btnDeleteTask.hidden = false;
-    } else {
-      dom.taskDialogTitle.textContent = 'Add Task';
-      dom.taskTitleInput.value = '';
-      dom.taskStartInput.value = TIME_RE.test(defaultStart) ? defaultStart : '09:00';
-      dom.taskDurationInput.value = '60';
-      dom.taskCategoryInput.value = 'Work';
-      dom.taskDoneInput.checked = false;
-      dom.taskDoneRow.hidden = true;
-      dom.btnDeleteTask.hidden = true;
-    }
-
-    if (typeof dom.taskDialog.showModal === 'function') {
-      dom.taskDialog.showModal();
-    } else {
-      dom.taskDialog.setAttribute('open', '');
-    }
-    dom.taskTitleInput.focus();
-  }
-
-  function closeTaskDialog() {
-    state.editingTaskId = null;
-    if (typeof dom.taskDialog.close === 'function' && dom.taskDialog.open) {
-      dom.taskDialog.close();
-    } else {
-      dom.taskDialog.removeAttribute('open');
-    }
-  }
-
-  function handleSaveTask(event) {
-    event.preventDefault();
-    const title = dom.taskTitleInput.value.trim().slice(0, 140);
-    const startTime = dom.taskStartInput.value.trim();
-    const duration = Number(dom.taskDurationInput.value);
-    const category = normalizeCategory(dom.taskCategoryInput.value);
-    const done = dom.taskDoneInput.checked;
-
-    if (!title) {
-      dom.taskFormError.textContent = 'Please enter a task title.';
-      dom.taskFormError.hidden = false;
-      dom.taskTitleInput.focus();
-      return;
-    }
-    if (!TIME_RE.test(startTime)) {
-      dom.taskFormError.textContent = 'Please enter a valid start time (00:00–23:59).';
-      dom.taskFormError.hidden = false;
-      dom.taskStartInput.focus();
-      return;
-    }
-    if (!Number.isInteger(duration) || duration < 15 || duration > 720) {
-      dom.taskFormError.textContent = 'Duration must be a whole number between 15 and 720 minutes.';
-      dom.taskFormError.hidden = false;
-      dom.taskDurationInput.focus();
-      return;
-    }
-
-    const key = getActiveDateKey();
-    const day = getDayBucket(key, true);
-
-    if (state.editingTaskId) {
-      const existing = day.tasks.find((t) => t.id === state.editingTaskId);
-      if (existing) {
-        existing.title = title;
-        existing.startTime = startTime;
-        existing.durationMinutes = duration;
-        existing.category = category;
-        existing.done = done;
-      }
-      showToast('Task updated.', 'success');
-    } else {
-      day.tasks.push({
-        id: makeId('t'),
-        title,
-        startTime,
-        durationMinutes: duration,
-        category,
-        done: false
-      });
-      showToast('Task added.', 'success');
-    }
-
-    sortTasksInPlace(day.tasks);
-    saveData();
-    closeTaskDialog();
-    renderSchedule();
-    renderProgress();
-    if (state.proposal && state.proposal.dateKey === key) {
-      recomputeProposalConflicts();
-      renderProposal();
-    }
-  }
-
-  /* ---------------------------------- */
-  /* Carry Over Unfinished              */
-  /* ---------------------------------- */
   function carryOverUnfinished() {
     const yesterdayKey = toLocalDateKey(getLocalDateWithOffset(-1));
     const todayKey = toLocalDateKey(getLocalDateWithOffset(0));
 
     const yesterday = state.data.days[yesterdayKey];
     if (!yesterday) {
-      showToast('No unfinished items found on yesterday.', 'info');
+      showToast(home, 'No unfinished items found on yesterday.');
       return;
     }
 
@@ -848,7 +888,7 @@
     const unfinishedPrios = yesterday.priorities.filter((p) => !p.done);
 
     if (unfinishedTasks.length === 0 && unfinishedPrios.length === 0) {
-      showToast('Yesterday is all caught up — nothing to carry over.', 'success');
+      showToast(home, 'Yesterday is all caught up — nothing to carry over.');
       return;
     }
 
@@ -910,31 +950,507 @@
     cleanupDayIfEmpty(todayKey);
     saveData();
 
-    state.dayOffset = 0;
+    state.activeDateKey = todayKey;
     renderAll();
 
     const movedTotal = movedTasks + movedPrios;
+    const carryBtn = $('#carryBtn', home);
+    if (carryBtn && movedTotal > 0) {
+      carryBtn.classList.add('is-done');
+      const useEl = $('use', carryBtn);
+      const spanEl = $('span', carryBtn);
+      if (useEl) useEl.setAttribute('href', '#i-check');
+      if (spanEl) spanEl.textContent = `${movedTotal} item${movedTotal === 1 ? '' : 's'} carried over`;
+    }
+
     const parts = [];
     if (movedTotal > 0) parts.push(`Moved ${movedTotal} item${movedTotal === 1 ? '' : 's'} to Today`);
     if (skippedDupes > 0) parts.push(`${skippedDupes} duplicate${skippedDupes === 1 ? '' : 's'} skipped`);
-    if (cappedPrios > 0) parts.push(`${cappedPrios} priorit${cappedPrios === 1 ? 'y' : 'ies'} kept on Yesterday (3-item cap)`);
+    if (cappedPrios > 0) parts.push(`${cappedPrios} priorit${cappedPrios === 1 ? 'y' : 'ies'} kept (3-item cap)`);
 
-    showToast(parts.join(' · ') || 'No new items moved.', movedTotal > 0 ? 'success' : 'warning');
+    showToast(home, parts.join(' · ') || 'No new items moved.');
   }
 
-  /* ---------------------------------- */
-  /* Voice Input (Web Speech API)       */
-  /* ---------------------------------- */
-  function setVoiceStatus(text, isError = false) {
-    if (!text) {
-      dom.voiceStatus.hidden = true;
-      dom.voiceStatus.textContent = '';
-      dom.voiceStatus.classList.remove('status-line--error');
+  function renderSearchResults(query) {
+    const container = $('#homeSearchResults', homeSearchModal);
+    if (!container) return;
+    const q = (query || '').trim().toLowerCase();
+    const matches = [];
+
+    for (const [dateKey, dayVal] of Object.entries(state.data.days)) {
+      dayVal.tasks.forEach((t) => {
+        if (!q || t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q)) {
+          matches.push({
+            type: 'Task',
+            dateKey,
+            title: t.title,
+            meta: `${dateKey} · ${formatRange12(t.startTime, t.durationMinutes)} · ${t.category}`,
+            targetScreen: 'screen-schedule'
+          });
+        }
+      });
+      dayVal.priorities.forEach((p) => {
+        if (!q || p.text.toLowerCase().includes(q)) {
+          matches.push({
+            type: 'Priority',
+            dateKey,
+            title: p.text,
+            meta: `${dateKey} · Top Priority${p.done ? ' · Done' : ''}`,
+            targetScreen: 'screen-home'
+          });
+        }
+      });
+    }
+
+    state.goals.milestones.forEach((m) => {
+      if (!q || m.title.toLowerCase().includes(q)) {
+        matches.push({
+          type: 'Milestone',
+          dateKey: null,
+          title: m.title,
+          meta: `Yearly Goal · ${m.pct}%`,
+          targetScreen: 'screen-goals'
+        });
+      }
+    });
+
+    if (matches.length === 0) {
+      container.replaceChildren(
+        el('div', {
+          className: 'ai-notice',
+          textContent: q ? `No matches for "${query.trim()}".` : 'No saved tasks or priorities yet.'
+        })
+      );
       return;
     }
-    dom.voiceStatus.hidden = false;
-    dom.voiceStatus.textContent = text;
-    dom.voiceStatus.classList.toggle('status-line--error', isError);
+
+    const list = el('div', { className: 'search-results' });
+    matches.slice(0, 16).forEach((m) => {
+      list.appendChild(
+        el('button', {
+          type: 'button',
+          className: 'search-item',
+          onclick: () => {
+            if (m.dateKey) {
+              state.activeDateKey = m.dateKey;
+              renderAll();
+            }
+            closeInPhoneModal(homeSearchModal);
+            goTo(m.targetScreen);
+          }
+        }, [
+          el('span', { className: 'search-item-title', textContent: m.title }),
+          el('span', { className: 'search-item-meta', textContent: m.meta })
+        ])
+      );
+    });
+    container.replaceChildren(list);
+  }
+
+  /* ==========================================================================
+     02 · Schedule (24h Timeline, Now Line, Filters, Add/Edit/Toggle/Delete)
+     ========================================================================== */
+
+  const schedule = $('#phone-schedule');
+  const taskModal = $('#taskModal');
+  const TIMELINE_TOP = 18;
+
+  function getHourHeight() {
+    return state.settings.timelineSpacing === 'Compact' ? 54 : 72;
+  }
+
+  function getNowTopPx() {
+    const now = new Date();
+    return TIMELINE_TOP + ((now.getHours() * 60 + now.getMinutes()) / 60) * getHourHeight();
+  }
+
+  function alignNow(smooth) {
+    if (!schedule) return;
+    const scroller = $('#timelineScroll', schedule);
+    const nowLine = $('#nowLine', schedule);
+    if (!scroller || !scroller.clientHeight) return;
+    const targetTop = Math.max(0, getNowTopPx() - scroller.clientHeight * 0.45);
+    if (smooth && !reduceMotion) {
+      scroller.scrollTo({ top: targetTop, behavior: 'smooth' });
+    } else {
+      scroller.scrollTop = targetTop;
+    }
+    if (nowLine) {
+      nowLine.classList.remove('is-pulse');
+      void nowLine.offsetWidth;
+      nowLine.classList.add('is-pulse');
+    }
+    state.scheduleAligned = true;
+  }
+
+  function getScheduleTitleForDate(dateKey, dateObj) {
+    const todayKey = toLocalDateKey(getLocalDateWithOffset(0));
+    const yesterdayKey = toLocalDateKey(getLocalDateWithOffset(-1));
+    const tomorrowKey = toLocalDateKey(getLocalDateWithOffset(1));
+    if (dateKey === todayKey) return "Today's Schedule";
+    if (dateKey === yesterdayKey) return "Yesterday's Schedule";
+    if (dateKey === tomorrowKey) return "Tomorrow's Schedule";
+    return `${DAY_SHORT[dateObj.getDay()]} · ${dateObj.getDate()} ${MONTH_SHORT[dateObj.getMonth()]}`;
+  }
+
+  function computeOverlapColumns(tasks) {
+    const placed = tasks.map((task) => {
+      const start = timeToMinutes(task.startTime);
+      const end = start + task.durationMinutes;
+      return { task, start, end, col: 0, totalCols: 1 };
+    });
+
+    for (let i = 0; i < placed.length; i++) {
+      const cur = placed[i];
+      const usedCols = new Set();
+      for (let j = 0; j < i; j++) {
+        const prev = placed[j];
+        if (prev.start < cur.end && prev.end > cur.start) {
+          usedCols.add(prev.col);
+        }
+      }
+      let col = 0;
+      while (usedCols.has(col)) col += 1;
+      cur.col = col;
+    }
+
+    for (let i = 0; i < placed.length; i++) {
+      const cur = placed[i];
+      let maxCol = cur.col;
+      for (let j = 0; j < placed.length; j++) {
+        const other = placed[j];
+        if (other.start < cur.end && other.end > cur.start) {
+          if (other.col > maxCol) maxCol = other.col;
+        }
+      }
+      cur.totalCols = maxCol + 1;
+    }
+
+    return placed;
+  }
+
+  function renderSchedule() {
+    if (!schedule) return;
+    const activeDate = getActiveDateObj();
+    const activeKey = state.activeDateKey;
+    const todayKey = toLocalDateKey(new Date());
+    const day = getDayBucket(activeKey, false);
+    const hourH = getHourHeight();
+
+    const eyebrow = $('#schedEyebrow', schedule);
+    const titleEl = $('#schedTitle', schedule);
+    if (eyebrow) eyebrow.textContent = formatEyebrowDate(activeDate);
+    if (titleEl) titleEl.textContent = getScheduleTitleForDate(activeKey, activeDate);
+
+    // Sync filter button states
+    $$('.filter-row .chip', schedule).forEach((btn) => {
+      const active = (btn.dataset.filter || 'all') === state.activeFilter;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const timeline = $('#timeline', schedule);
+    if (!timeline) return;
+    timeline.style.height = `${TIMELINE_TOP + 24 * hourH + 6}px`;
+
+    const frag = document.createDocumentFragment();
+
+    // 24 Hour Labels
+    for (let h = 0; h < 24; h++) {
+      frag.appendChild(
+        el('div', {
+          className: 'hour',
+          style: { top: `${TIMELINE_TOP + h * hourH}px` },
+          textContent: formatHourLabel(h)
+        })
+      );
+    }
+
+    // Filtered Tasks
+    const visibleTasks = day.tasks.filter((t) =>
+      state.activeFilter === 'all' || t.category.toLowerCase() === state.activeFilter
+    );
+    const laidOut = computeOverlapColumns(visibleTasks);
+
+    laidOut.forEach(({ task, start, col, totalCols }) => {
+      const catSlug = task.category.toLowerCase();
+      const topPx = TIMELINE_TOP + (start / 60) * hourH + 2;
+      const rawHeight = (task.durationMinutes / 60) * hourH - 4;
+      const heightPx = Math.max(46, rawHeight);
+      const isShort = heightPx < 62;
+
+      const styleObj = {
+        top: `${Math.round(topPx)}px`,
+        height: `${Math.round(heightPx)}px`
+      };
+      if (totalCols > 1) {
+        const pctWidth = 100 / totalCols;
+        styleObj.left = `calc(48px + ${col * pctWidth}% * (1 - 50px / 100%))`;
+        styleObj.left = `calc(48px + (100% - 50px) * ${col / totalCols})`;
+        styleObj.right = 'auto';
+        styleObj.width = `calc((100% - 50px) / ${totalCols} - 4px)`;
+      }
+
+      const checkBtn = el('button', {
+        type: 'button',
+        className: 'ev-check',
+        'aria-label': task.done ? `Mark ${task.title} incomplete` : `Mark ${task.title} complete`,
+        'aria-pressed': String(task.done),
+        onclick: (e) => {
+          e.stopPropagation();
+          toggleTask(task.id);
+        }
+      }, svgUse('#i-check'));
+
+      const catLabel = el('span', { className: 'ev-cat' }, [
+        el('i', { className: 'cat-dot' }),
+        document.createTextNode(task.category),
+        task.tentative ? el('span', { className: 'ev-tentative', textContent: 'Hold' }) : null
+      ]);
+
+      const blockChildren = [
+        el('div', { className: 'ev-top-row' }, [catLabel, checkBtn]),
+        el('span', { className: 'ev-title', textContent: task.title })
+      ];
+      if (!isShort) {
+        blockChildren.push(
+          el('span', {
+            className: 'ev-time',
+            textContent: `${formatRange12(task.startTime, task.durationMinutes)} · ${formatDuration(task.durationMinutes)}`
+          })
+        );
+      }
+
+      const block = el('div', {
+        className: `ev ${catSlug}${isShort ? ' short' : ''}${task.done ? ' is-done' : ''}`,
+        'data-cat': catSlug,
+        role: 'button',
+        tabindex: '0',
+        style: styleObj,
+        onclick: () => openTaskModal(task.id),
+        onkeydown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openTaskModal(task.id);
+          }
+        }
+      }, blockChildren);
+
+      frag.appendChild(block);
+    });
+
+    // Open Add-Task Slots (offer clean slots in open hours from 8 AM to 8 PM)
+    const candidateHours = [8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20];
+    let addedSlots = 0;
+    for (const h of candidateHours) {
+      if (addedSlots >= 6 && day.tasks.length > 0) break;
+      const slotStart = `${String(h).padStart(2, '0')}:00`;
+      const clashes = day.tasks.some((t) => tasksOverlap(slotStart, 45, t.startTime, t.durationMinutes));
+      if (clashes) continue;
+      // Space slots nicely when day is mostly empty
+      if (day.tasks.length === 0 && h % 2 === 1) continue;
+
+      const slotTop = TIMELINE_TOP + h * hourH + 2;
+      const slotHeight = Math.min(50, hourH - 8);
+      frag.appendChild(
+        el('button', {
+          type: 'button',
+          className: 'add-slot',
+          'data-start': slotStart,
+          style: { top: `${Math.round(slotTop)}px`, height: `${Math.round(slotHeight)}px` },
+          onclick: () => openTaskModal(null, slotStart)
+        }, [
+          svgUse('#i-plus'),
+          el('span', { textContent: `Add task · ${formatHourLabel(h)}` })
+        ])
+      );
+      addedSlots += 1;
+    }
+
+    // Real Now Line
+    const now = new Date();
+    const nowTop = getNowTopPx();
+    const nowLine = el('div', {
+      className: 'now-line',
+      id: 'nowLine',
+      style: { top: `${Math.round(nowTop)}px`, opacity: activeKey === todayKey ? '1' : '0.45' }
+    }, [
+      el('span', { className: 'now-pill' }, [
+        el('i', { className: 'now-dot', 'aria-hidden': 'true' }),
+        document.createTextNode(`${format12Hour(now.getHours(), now.getMinutes())} · Now`)
+      ])
+    ]);
+    frag.appendChild(nowLine);
+
+    timeline.replaceChildren(frag);
+
+    // Also mirror active date into Screen 04 dimmed backdrop eyebrow
+    const bookingBaseEyebrow = $('#bookingBaseEyebrow');
+    if (bookingBaseEyebrow) bookingBaseEyebrow.textContent = formatEyebrowDate(activeDate);
+  }
+
+  function openTaskModal(taskId = null, defaultStart = '09:00') {
+    if (!taskModal) return;
+    state.editingTaskId = taskId;
+    const titleHead = $('#taskModalTitle', taskModal);
+    const titleIn = $('#taskTitleInput', taskModal);
+    const startIn = $('#taskStartInput', taskModal);
+    const durIn = $('#taskDurationInput', taskModal);
+    const catIn = $('#taskCategoryInput', taskModal);
+    const doneRow = $('#taskDoneRow', taskModal);
+    const doneIn = $('#taskDoneInput', taskModal);
+    const errEl = $('#taskFormError', taskModal);
+    const delBtn = $('#taskDeleteBtn', taskModal);
+
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+
+    if (taskId) {
+      const day = getDayBucket(state.activeDateKey, false);
+      const task = day.tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      if (titleHead) titleHead.textContent = 'Edit Task';
+      if (titleIn) titleIn.value = task.title;
+      if (startIn) startIn.value = task.startTime;
+      if (durIn) durIn.value = String(task.durationMinutes);
+      if (catIn) catIn.value = task.category;
+      if (doneIn) doneIn.checked = task.done;
+      if (doneRow) doneRow.hidden = false;
+      if (delBtn) delBtn.hidden = false;
+    } else {
+      if (titleHead) titleHead.textContent = 'Add Task';
+      if (titleIn) titleIn.value = '';
+      if (startIn) startIn.value = TIME_RE.test(defaultStart) ? defaultStart : '09:00';
+      if (durIn) durIn.value = '45';
+      if (catIn) {
+        catIn.value = state.activeFilter !== 'all' ? normalizeCategory(state.activeFilter) : 'Work';
+      }
+      if (doneIn) doneIn.checked = false;
+      if (doneRow) doneRow.hidden = true;
+      if (delBtn) delBtn.hidden = true;
+    }
+
+    openInPhoneModal(taskModal, titleIn);
+  }
+
+  function handleSaveTask(event) {
+    event.preventDefault();
+    const titleIn = $('#taskTitleInput', taskModal);
+    const startIn = $('#taskStartInput', taskModal);
+    const durIn = $('#taskDurationInput', taskModal);
+    const catIn = $('#taskCategoryInput', taskModal);
+    const doneIn = $('#taskDoneInput', taskModal);
+    const errEl = $('#taskFormError', taskModal);
+
+    const title = titleIn ? titleIn.value.trim().slice(0, 140) : '';
+    const startTime = startIn ? startIn.value.trim() : '';
+    const duration = Number(durIn ? durIn.value : 0);
+    const category = normalizeCategory(catIn ? catIn.value : 'Work');
+    const done = Boolean(doneIn && doneIn.checked);
+
+    const showErr = (msg, focusEl) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+      }
+      if (focusEl) focusEl.focus();
+    };
+
+    if (!title) return showErr('Please enter a task title.', titleIn);
+    if (!TIME_RE.test(startTime)) return showErr('Please enter a valid start time (00:00–23:59).', startIn);
+    if (!Number.isInteger(duration) || duration < 15 || duration > 720) {
+      return showErr('Duration must be a whole number between 15 and 720 minutes.', durIn);
+    }
+
+    const key = state.activeDateKey;
+    const day = getDayBucket(key, true);
+
+    if (state.editingTaskId) {
+      const existing = day.tasks.find((t) => t.id === state.editingTaskId);
+      if (existing) {
+        existing.title = title;
+        existing.startTime = startTime;
+        existing.durationMinutes = duration;
+        existing.category = category;
+        existing.done = done;
+      }
+      showToast(schedule, 'Task updated.');
+    } else {
+      day.tasks.push({
+        id: makeId('t'),
+        title,
+        startTime,
+        durationMinutes: duration,
+        category,
+        done: false
+      });
+      showToast(schedule, `Task added · ${formatRange12(startTime, duration)}`);
+    }
+
+    sortTasksInPlace(day.tasks);
+    saveData();
+    state.editingTaskId = null;
+    closeInPhoneModal(taskModal);
+    if (state.proposal && state.proposal.dateKey === key) {
+      recomputeProposalConflicts();
+    }
+    renderAll();
+  }
+
+  function toggleTask(id) {
+    const day = getDayBucket(state.activeDateKey, false);
+    const task = day.tasks.find((t) => t.id === id);
+    if (!task) return;
+    task.done = !task.done;
+    saveData();
+    renderAll();
+  }
+
+  function deleteTask(id) {
+    const key = state.activeDateKey;
+    const day = getDayBucket(key, false);
+    day.tasks = day.tasks.filter((t) => t.id !== id);
+    cleanupDayIfEmpty(key);
+    saveData();
+    if (state.proposal && state.proposal.dateKey === key) {
+      recomputeProposalConflicts();
+    }
+    renderAll();
+    showToast(schedule, 'Task deleted.');
+  }
+
+  /* ==========================================================================
+     03 · Live AI (Cloudflare Worker Proxy + Web Speech API + Clash Detection)
+     ========================================================================== */
+
+  const live = $('#phone-live');
+
+  function setVoiceStatus(text, isError = false) {
+    const node = $('#liveVoiceStatus', live);
+    if (!node) return;
+    if (!text) {
+      node.hidden = true;
+      node.textContent = '';
+      node.classList.remove('ai-notice--error');
+      return;
+    }
+    node.hidden = false;
+    node.textContent = text;
+    node.classList.toggle('ai-notice--error', isError);
+  }
+
+  function setAiError(message) {
+    const node = $('#liveAiError', live);
+    if (!node) return;
+    if (!message) {
+      node.hidden = true;
+      node.textContent = '';
+      return;
+    }
+    node.hidden = false;
+    node.textContent = message;
   }
 
   function stopVoiceRecognition() {
@@ -953,15 +1469,20 @@
         rec.onresult = null;
         rec.stop();
       } catch {
-        // Ignore stop errors if already stopped.
+        // Ignore stop errors.
       }
     }
     state.isRecording = false;
     state.voiceRestartCount = 0;
-    dom.btnMic.classList.remove('btn-recording');
-    dom.btnMic.setAttribute('aria-pressed', 'false');
-    dom.btnMicLabel.textContent = 'Speak';
-    if (dom.voiceStatus && /^(Listening|Still listening)/i.test(dom.voiceStatus.textContent.trim())) {
+    const aiMic = $('#aiMic', live);
+    const aiInput = $('#aiInput', live);
+    if (aiMic) {
+      aiMic.classList.remove('is-listening');
+      aiMic.setAttribute('aria-pressed', 'false');
+    }
+    if (aiInput) aiInput.placeholder = 'Text or voice…';
+    const statusNode = $('#liveVoiceStatus', live);
+    if (statusNode && /^(Listening|Still listening)/i.test(statusNode.textContent.trim())) {
       setVoiceStatus('');
     }
   }
@@ -987,22 +1508,10 @@
     const aStr = aNorm.join(' ');
     const bStr = bNorm.join(' ');
 
-    // Exact duplicate (e.g. "goal" followed by "goal" or repeated final phrase).
-    if (aStr === bStr) {
-      return b.length >= a.length ? b : a;
-    }
+    if (aStr === bStr) return b.length >= a.length ? b : a;
+    if (bStr.startsWith(`${aStr} `)) return b;
+    if (aStr.endsWith(` ${bStr}`)) return a;
 
-    // Incoming is a fuller prefix-extension of existing (e.g. "goal" -> "goal by 5:00 p.m.").
-    if (bStr.startsWith(`${aStr} `)) {
-      return b;
-    }
-
-    // Existing already ends with incoming (stale re-emitted tail).
-    if (aStr.endsWith(` ${bStr}`)) {
-      return a;
-    }
-
-    // Within a single recognition session, skip if incoming already appears in the recent tail.
     if (aggressive && aNorm.length >= bNorm.length) {
       const searchStart = Math.max(0, aNorm.length - Math.min(aNorm.length, bNorm.length + 6));
       for (let i = searchStart; i <= aNorm.length - bNorm.length; i++) {
@@ -1017,8 +1526,6 @@
       }
     }
 
-    // Merge suffix-prefix overlap (e.g. "let's goal" + "goal by" -> "let's goal by").
-    // Allow 1-word overlap within one session; require 2+ words across restarts.
     const minOverlap = aggressive ? 1 : 2;
     const maxOverlap = Math.min(aNorm.length, bNorm.length);
     for (let len = maxOverlap; len >= minOverlap; len--) {
@@ -1057,48 +1564,42 @@
   }
 
   function toggleVoiceInput() {
+    const aiMic = $('#aiMic', live);
+    const aiInput = $('#aiInput', live);
+    if (!aiMic || !aiInput) return;
+
     if (state.isRecording) {
       stopVoiceRecognition();
-      setVoiceStatus('Voice stopped. You can edit the transcript above before generating.');
+      setVoiceStatus('Voice stopped. You can edit your note before generating.');
       return;
     }
 
     const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognitionCtor) {
-      setVoiceStatus('Voice input is not supported in this browser — type your plan in the box above.', true);
-      dom.aiPromptInput.focus();
+      setVoiceStatus('Voice input is not supported in this browser — type your plan below.', true);
+      aiInput.focus();
       return;
     }
 
     if (!navigator.onLine) {
-      setVoiceStatus('You are offline — voice recognition requires internet. Please type your plan above.', true);
-      dom.aiPromptInput.focus();
+      setVoiceStatus('You are offline — voice recognition requires internet. Type your plan instead.', true);
+      aiInput.focus();
       return;
     }
 
-    // Android Chrome has a known continuous=true bug that emits cumulative duplicate isFinal results.
-    // On Android, use continuous=false paired with seamless auto-restart until the user taps Stop.
     const isAndroid = /Android/i.test(navigator.userAgent || '');
-
     state.userStoppedVoice = false;
     state.isRecording = true;
     state.voiceRestartCount = 0;
 
-    const baseText = dom.aiPromptInput.value.trim();
+    const baseText = aiInput.value.trim();
     let committedText = '';
     let sessionFinal = '';
     let sessionInterim = '';
     let sessionHadResult = false;
 
-    const setListeningUi = (active) => {
-      dom.btnMic.classList.toggle('btn-recording', active);
-      dom.btnMic.setAttribute('aria-pressed', String(active));
-      dom.btnMicLabel.textContent = active ? 'Stop' : 'Speak';
-    };
-
     const startSession = () => {
       if (state.userStoppedVoice || !state.isRecording) return;
-
       const recognition = new SpeechRecognitionCtor();
       recognition.lang = navigator.language || 'en-US';
       recognition.continuous = !isAndroid;
@@ -1112,8 +1613,10 @@
           stopVoiceRecognition();
           return;
         }
-        setListeningUi(true);
-        setVoiceStatus("Listening... tap Stop when you're done speaking.");
+        aiMic.classList.add('is-listening');
+        aiMic.setAttribute('aria-pressed', 'true');
+        aiInput.placeholder = 'Listening…';
+        setVoiceStatus("Listening… tap the mic again when you're done.");
       };
 
       recognition.onresult = (event) => {
@@ -1133,44 +1636,35 @@
         sessionFinal = finalText;
         sessionInterim = interimText;
         sessionHadResult = Boolean(finalText || interimText);
-
-        // Merge interim onto final inside the current session to avoid repeating active words.
         const currentSession = mergeSpeechSegments(sessionFinal, sessionInterim, true);
         const fullSpoken = mergeSpeechSegments(committedText, currentSession, false);
-        dom.aiPromptInput.value = joinSpeechParts(baseText, fullSpoken);
+        aiInput.value = joinSpeechParts(baseText, fullSpoken);
       };
 
       recognition.onerror = (event) => {
         const code = event.error || 'unknown';
-        // Ignore transient silence/abort timeouts when user hasn't clicked Stop.
         if (code === 'no-speech') {
           if (!state.userStoppedVoice) {
-            setVoiceStatus("Still listening... keep speaking or tap Stop when you're done.");
+            setVoiceStatus("Still listening… keep speaking or tap mic to stop.");
           }
           return;
         }
-        if (code === 'aborted' && state.userStoppedVoice) {
-          return;
-        }
-
+        if (code === 'aborted' && state.userStoppedVoice) return;
         if (code === 'not-allowed' || code === 'service-not-allowed') {
-          setVoiceStatus('Microphone permission denied. Type your plan in the box above instead.', true);
+          setVoiceStatus('Microphone permission denied. Type your plan below instead.', true);
         } else if (code === 'audio-capture') {
-          setVoiceStatus('No microphone found. Type your plan in the box above instead.', true);
+          setVoiceStatus('No microphone found. Type your plan below instead.', true);
         } else if (code === 'network') {
-          setVoiceStatus('Voice recognition failed due to a network error. Please type your plan above.', true);
+          setVoiceStatus('Voice recognition failed due to a network error.', true);
         } else {
-          setVoiceStatus('Voice input unavailable right now. Please type your plan above.', true);
+          setVoiceStatus('Voice input unavailable right now. Please type your plan.', true);
         }
-        dom.aiPromptInput.focus();
+        aiInput.focus();
         stopVoiceRecognition();
       };
 
       recognition.onend = () => {
-        if (state.userStoppedVoice || !state.isRecording) {
-          return;
-        }
-        // Preserve finalized text, or unfinalized interim speech if browser ended before finalizing.
+        if (state.userStoppedVoice || !state.isRecording) return;
         const toCommit = sessionFinal || sessionInterim;
         if (toCommit) {
           committedText = mergeSpeechSegments(committedText, toCommit, false);
@@ -1179,18 +1673,13 @@
         }
         if (!navigator.onLine) {
           stopVoiceRecognition();
-          setVoiceStatus('Connection lost — voice stopped. You can edit the transcript above.', true);
+          setVoiceStatus('Connection lost — voice stopped.', true);
           return;
         }
-        if (sessionHadResult) {
-          state.voiceRestartCount = 0;
-        } else {
-          state.voiceRestartCount += 1;
-        }
-        // Guard against endless restart loops on browsers that end immediately.
+        state.voiceRestartCount = sessionHadResult ? 0 : state.voiceRestartCount + 1;
         if (state.voiceRestartCount > 12) {
           stopVoiceRecognition();
-          setVoiceStatus('Voice session paused after extended silence. Tap Speak to continue or edit above.');
+          setVoiceStatus('Voice paused after extended silence. Tap mic to continue.');
           return;
         }
         state.voiceRestartTimer = window.setTimeout(() => {
@@ -1204,32 +1693,12 @@
         recognition.start();
       } catch {
         stopVoiceRecognition();
-        setVoiceStatus('Could not start microphone. Please type your plan above.', true);
-        dom.aiPromptInput.focus();
+        setVoiceStatus('Could not start microphone. Please type your plan.', true);
+        aiInput.focus();
       }
     };
 
     startSession();
-  }
-
-  /* ---------------------------------- */
-  /* Gemini AI Proxy                    */
-  /* ---------------------------------- */
-  function setAiError(message) {
-    if (!message) {
-      dom.aiError.hidden = true;
-      dom.aiError.textContent = '';
-      return;
-    }
-    dom.aiError.hidden = false;
-    dom.aiError.textContent = message;
-  }
-
-  function setGenerating(active) {
-    state.isGenerating = active;
-    dom.btnGeneratePlan.disabled = active;
-    dom.btnModifyProposal.disabled = active;
-    dom.btnGenerateLabel.textContent = active ? 'Planning...' : 'Generate plan';
   }
 
   function validatePlanPayload(parsed) {
@@ -1297,7 +1766,6 @@
       throw new Error('The AI planner response was missing output steps. Please try again.');
     }
 
-    // Read trailing consecutive model_output steps per Interactions REST API contract.
     const outputChunks = [];
     for (let i = responseJson.steps.length - 1; i >= 0; i--) {
       const step = responseJson.steps[i];
@@ -1337,10 +1805,11 @@
 
     const payload = {
       targetDate: dateKey,
-      targetWeekday: dateObj.toLocaleDateString(undefined, { weekday: 'long' }),
+      targetWeekday: DAY_LONG[dateObj.getDay()],
       isToday,
       currentLocalTime: formatLocalTimeHHMM(now),
       timezone: tz,
+      planningFramework: state.settings.framework,
       existingPriorities: day.priorities.map((p) => ({ text: p.text, done: p.done })),
       existingTasks: day.tasks.map((t) => ({
         startTime: t.startTime,
@@ -1354,7 +1823,7 @@
 
     if (modifyInstruction && previousProposal) {
       payload.previousProposal = {
-        top3Priorities: previousProposal.top3Priorities,
+        top3Priorities: previousProposal.top3Priorities.map((p) => p.text),
         tasks: previousProposal.tasks.map((t) => ({
           startTime: t.startTime,
           durationMinutes: t.durationMinutes,
@@ -1387,7 +1856,7 @@
       lowerReason.includes('api_key') ||
       (status === 400 && lowerMsg.includes('api key'))
     ) {
-      return 'The AI planner service could not authenticate with Gemini. Please try again later or contact the site owner.';
+      return 'The AI planner service could not authenticate with Gemini. Please try again later.';
     }
     if (status === 404) {
       return 'The AI planner service or model could not be found. Please try again later.';
@@ -1421,7 +1890,7 @@
 
     const systemInstruction = [
       'You are a practical daily planning assistant.',
-      'Plan a realistic, focused schedule for the provided targetDate and userRequest.',
+      'Plan a realistic, focused schedule for the provided targetDate, planningFramework, and userRequest.',
       'Schedule around existingTasks to avoid time clashes whenever possible.',
       'If isToday is true, prefer scheduling new tasks at or after currentLocalTime.',
       'Use 24-hour HH:MM startTime values (00:00 to 23:59).',
@@ -1432,7 +1901,7 @@
     ].join(' ');
 
     const body = {
-      model: DEFAULT_MODEL,
+      model: state.model || DEFAULT_MODEL,
       store: false,
       system_instruction: systemInstruction,
       input: buildPromptContext(dateKey, dateObj, promptText, modifyInstruction, previousProposal),
@@ -1511,51 +1980,22 @@
     return validatePlanPayload(parsed);
   }
 
-  async function handleGeneratePlan(modifyInstruction = '') {
-    if (state.isGenerating) return;
-    setAiError('');
-    if (state.isRecording) stopVoiceRecognition();
-
-    const dateObj = getActiveDate();
-    const dateKey = toLocalDateKey(dateObj);
-    const promptText = dom.aiPromptInput.value.trim();
-    const previousProposal = modifyInstruction && state.proposal && state.proposal.dateKey === dateKey
-      ? state.proposal
-      : null;
-
-    setGenerating(true);
-    try {
-      const plan = await requestGeminiPlan(dateKey, dateObj, promptText, modifyInstruction, previousProposal);
-      createPendingProposal(dateKey, dateObj, plan, modifyInstruction);
-      dom.proposalModifyInput.value = '';
-      renderProposal();
-      dom.proposalPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to generate your plan right now. Please try again.');
-    } finally {
-      setGenerating(false);
-    }
-  }
-
-  /* ---------------------------------- */
-  /* AI Pending Proposal & Clash Logic  */
-  /* ---------------------------------- */
-  function createPendingProposal(dateKey, dateObj, plan, modifyInstruction) {
+  function createPendingProposal(dateKey, dateObj, plan, promptText) {
     state.proposal = {
       dateKey,
-      dateLabel: formatReadableDate(dateObj),
-      lastInstruction: modifyInstruction || '',
+      dateLabel: formatDateLabel(dateObj),
+      promptText: promptText || 'Balanced daily plan',
       top3Priorities: plan.top3Priorities.map((text, idx) => ({
         id: `pp_${idx}`,
         text,
         selected: true
       })),
-      priorityMode: 'fill', // 'fill' | 'keep' | 'replace'
+      priorityMode: 'fill',
       tasks: plan.tasks.map((task, idx) => ({
         id: `pt_${idx}`,
         ...task,
         include: true,
-        resolution: 'keep', // 'keep' (skip proposed) | 'overlap' | 'replace'
+        resolution: 'keep',
         conflicts: []
       }))
     };
@@ -1577,165 +2017,291 @@
     }
   }
 
-  function renderProposal() {
-    if (!state.proposal) {
-      dom.proposalPanel.hidden = true;
-      return;
+  function resetApplyButton() {
+    const applyButton = $('#applyDrafts', live);
+    if (!applyButton) return;
+    applyButton.classList.remove('is-applied');
+    const label = $('span', applyButton);
+    const icon = $('use', applyButton);
+    const targetKey = state.proposal ? state.proposal.dateKey : state.activeDateKey;
+    const todayKey = toLocalDateKey(new Date());
+    if (label) {
+      label.textContent = targetKey === todayKey ? "Apply to Today's Schedule" : `Apply to ${targetKey}`;
     }
+    if (icon) icon.setAttribute('href', '#i-calendar-plus');
+  }
 
-    const p = state.proposal;
-    dom.proposalPanel.hidden = false;
-    dom.proposalTargetLabel.textContent = `Target: ${p.dateLabel} (${p.dateKey})`;
+  function renderLiveAI() {
+    if (!live) return;
+    const activeDate = getActiveDateObj();
+    const eyebrow = $('#liveEyebrow', live);
+    if (eyebrow) eyebrow.textContent = `Co-planning · ${DAY_SHORT[activeDate.getDay()]} ${activeDate.getDate()} ${MONTH_SHORT[activeDate.getMonth()]}`;
 
-    dom.proposalModeBadge.textContent = 'LIVE AI';
-    dom.proposalModeBadge.className = 'mode-badge mode-badge--live';
+    // Online/Offline pill
+    const pill = $('#livePill', live);
+    const pillText = $('#livePillText', live);
+    if (pill) pill.classList.toggle('is-offline', !navigator.onLine);
+    if (pillText) pillText.textContent = navigator.onLine ? 'Live' : 'Offline';
 
-    // Proposed Priorities
-    clear(dom.proposalPrioritiesList);
-    if (p.top3Priorities.length === 0) {
-      dom.proposalPrioritiesList.appendChild(
-        el('p', { className: 'panel-hint', textContent: 'No priority changes proposed.' })
-      );
-    } else {
-      p.top3Priorities.forEach((item) => {
-        const cb = el('input', {
-          type: 'checkbox',
-          checked: item.selected,
-          onchange: () => {
-            item.selected = cb.checked;
-            renderProposalPriorityConflict();
-          }
-        });
-        dom.proposalPrioritiesList.appendChild(
-          el('label', { className: 'proposal-prio-row' }, [
-            cb,
-            el('span', { textContent: item.text })
-          ])
-        );
-      });
-    }
-    renderProposalPriorityConflict();
-
-    // Proposed Tasks
-    clear(dom.proposalTasksList);
-    if (p.tasks.length === 0) {
-      dom.proposalTasksList.appendChild(
-        el('p', { className: 'panel-hint', textContent: 'No tasks proposed.' })
-      );
-      return;
-    }
-
-    p.tasks.forEach((pt) => {
-      const hasClash = pt.conflicts.length > 0;
-      const children = [
-        el('div', { className: 'proposal-task-top' }, [
-          el('span', {
-            className: 'proposal-task-meta',
-            textContent: `${formatRange(pt.startTime, pt.durationMinutes)} · ${formatDuration(pt.durationMinutes)}`
-          }),
-          el('span', {
-            className: `cat-chip cat-${pt.category.toLowerCase()}`,
-            textContent: pt.category
-          })
-        ]),
-        el('p', { className: 'proposal-task-title', textContent: pt.title })
-      ];
-
-      if (!hasClash) {
-        children.push(el('span', { className: 'clash-ok', textContent: 'No clash — ready to schedule' }));
-      } else {
-        const names = pt.conflicts
-          .map((c) => `${c.title} (${formatRange(c.startTime, c.durationMinutes)})`)
-          .join(', ');
-        const groupName = `clash-${pt.id}`;
-        const mkRadio = (value, labelText) => el('label', {}, [
-          el('input', {
-            type: 'radio',
-            name: groupName,
-            value,
-            checked: pt.resolution === value,
-            onchange: () => {
-              pt.resolution = value;
-            }
-          }),
-          el('span', { textContent: labelText })
-        ]);
-
-        children.push(
-          el('div', { className: 'clash-box' }, [
-            el('p', { className: 'clash-title', textContent: `Clash detected with: ${names}` }),
-            el('div', { className: 'clash-options' }, [
-              mkRadio('keep', 'Keep existing (skip proposed)'),
-              mkRadio('overlap', 'Add alongside (allow overlap)'),
-              mkRadio('replace', 'Replace existing task(s)')
-            ])
-          ])
-        );
-      }
-
-      dom.proposalTasksList.appendChild(
-        el('div', {
-          className: `proposal-task-card${hasClash ? ' has-clash' : ''}`
-        }, children)
-      );
+    // Sync framework pills
+    $$('.fw-pill', live).forEach((btn) => {
+      const active = btn.dataset.fw === state.settings.framework;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
-  }
+    const fwHint = $('#fwHint', live);
+    if (fwHint) fwHint.textContent = FRAMEWORK_HINTS[state.settings.framework] || FRAMEWORK_HINTS.freeform;
 
-  function renderProposalPriorityConflict() {
-    if (!state.proposal) return;
-    const p = state.proposal;
-    const day = getDayBucket(p.dateKey, false);
-    const existingCount = day.priorities.length;
-    const selectedCount = p.top3Priorities.filter((x) => x.selected).length;
+    // Sync Save to Yearly Goals button
+    const saveGoalsBtn = $('#saveGoals', live);
+    if (saveGoalsBtn) {
+      saveGoalsBtn.classList.toggle('is-saved', Boolean(state.goals.savedFromLive));
+      saveGoalsBtn.setAttribute('aria-pressed', String(Boolean(state.goals.savedFromLive)));
+      const label = $('span', saveGoalsBtn);
+      const icon = $('use', saveGoalsBtn);
+      if (label) label.textContent = state.goals.savedFromLive ? 'Saved to Goals' : 'Save to Yearly Goals';
+      if (icon) icon.setAttribute('href', state.goals.savedFromLive ? '#i-check' : '#i-save');
+    }
 
-    clear(dom.proposalPriorityConflict);
-    if (existingCount === 0 || selectedCount === 0 || existingCount + selectedCount <= 3) {
-      dom.proposalPriorityConflict.hidden = true;
+    const prioBox = $('#livePrioBox', live);
+    const draftList = $('#draftList', live);
+    const aiLabelText = $('#aiLabelText', live);
+
+    if (!state.proposal) {
+      if (prioBox) prioBox.hidden = true;
+      resetApplyButton();
       return;
     }
 
-    dom.proposalPriorityConflict.hidden = false;
-    const mkRadio = (value, labelText) => el('label', {}, [
-      el('input', {
-        type: 'radio',
-        name: 'prio-conflict-mode',
-        value,
-        checked: p.priorityMode === value,
-        onchange: () => {
-          p.priorityMode = value;
-        }
-      }),
-      el('span', { textContent: labelText })
-    ]);
-
-    dom.proposalPriorityConflict.appendChild(
-      el('p', {
-        className: 'clash-title',
-        textContent: `Already have ${existingCount} priorit${existingCount === 1 ? 'y' : 'ies'} on ${p.dateKey} (cap is 3).`
-      })
-    );
-    dom.proposalPriorityConflict.appendChild(
-      el('div', { className: 'clash-options' }, [
-        mkRadio('fill', 'Keep existing & fill remaining slots up to 3'),
-        mkRadio('keep', 'Keep existing only (skip proposed priorities)'),
-        mkRadio('replace', 'Replace existing priorities with selected')
-      ])
-    );
-  }
-
-  function approveProposal() {
-    if (!state.proposal) return;
     const p = state.proposal;
     recomputeProposalConflicts();
 
+    const bubble = $('#liveUserBubble', live);
+    if (bubble) bubble.textContent = p.promptText;
+    if (aiLabelText) {
+      aiLabelText.textContent = `Live AI draft · ${p.tasks.length} block${p.tasks.length === 1 ? '' : 's'} for ${p.dateKey}`;
+    }
+
+    // Proposed Priorities + Priority Conflict Mode
+    if (prioBox) {
+      if (p.top3Priorities.length === 0) {
+        prioBox.hidden = true;
+      } else {
+        prioBox.hidden = false;
+        const day = getDayBucket(p.dateKey, false);
+        const existingCount = day.priorities.length;
+        const selectedCount = p.top3Priorities.filter((x) => x.selected).length;
+        const children = [
+          el('div', { className: 'ai-prio-head' }, [
+            el('span', { textContent: 'Suggested Top 3 Priorities' }),
+            el('span', { textContent: `${selectedCount}/${p.top3Priorities.length}` })
+          ])
+        ];
+        p.top3Priorities.forEach((item) => {
+          const cb = el('input', {
+            type: 'checkbox',
+            checked: item.selected,
+            onchange: () => {
+              item.selected = cb.checked;
+              renderLiveAI();
+            }
+          });
+          children.push(
+            el('label', { className: 'ai-prio-item' }, [
+              cb,
+              el('span', { textContent: item.text })
+            ])
+          );
+        });
+
+        if (existingCount > 0 && selectedCount > 0 && existingCount + selectedCount > 3) {
+          const mkRadio = (val, text) => el('label', { className: 'ai-clash-opt' }, [
+            el('input', {
+              type: 'radio',
+              name: 'ai-prio-mode',
+              value: val,
+              checked: p.priorityMode === val,
+              onchange: () => { p.priorityMode = val; }
+            }),
+            el('span', { textContent: text })
+          ]);
+          children.push(
+            el('div', { className: 'ai-clash-box' }, [
+              el('div', { className: 'ai-clash-title', textContent: `Already ${existingCount} on ${p.dateKey} (cap 3):` }),
+              el('div', { className: 'ai-clash-opts' }, [
+                mkRadio('fill', 'Fill slots'),
+                mkRadio('keep', 'Keep existing'),
+                mkRadio('replace', 'Replace')
+              ])
+            ])
+          );
+        }
+
+        prioBox.replaceChildren(...children);
+      }
+    }
+
+    // Proposed Tasks (.draft-card + optional clash resolution box)
+    if (draftList) {
+      const frag = document.createDocumentFragment();
+      p.tasks.forEach((pt) => {
+        const catSlug = pt.category.toLowerCase();
+        const card = el('button', {
+          type: 'button',
+          className: `draft-card ${catSlug}${pt.include ? ' is-on' : ''}`,
+          'aria-pressed': String(pt.include),
+          onclick: () => {
+            pt.include = !pt.include;
+            renderLiveAI();
+          }
+        }, [
+          el('span', { className: 'cat-icon-tile' }, svgUse(CATEGORY_ICON[pt.category] || '#i-briefcase')),
+          el('span', { className: 'draft-copy' }, [
+            el('span', { className: 'draft-title', textContent: pt.title }),
+            el('span', { className: 'draft-meta' }, [
+              el('i', { className: 'cat-dot' }),
+              el('b', { className: 'cat-text', textContent: pt.category }),
+              el('span', { textContent: `${formatRange12(pt.startTime, pt.durationMinutes)} · ${formatDuration(pt.durationMinutes)}` })
+            ])
+          ]),
+          el('span', { className: 'draft-check', 'aria-hidden': 'true' }, svgUse('#i-check'))
+        ]);
+
+        const wrapper = el('div', {}, [card]);
+
+        if (pt.include && pt.conflicts.length > 0) {
+          const names = pt.conflicts.map((c) => `${c.title} (${c.startTime})`).join(', ');
+          const groupName = `clash-${pt.id}`;
+          const mkOpt = (val, labelText) => el('label', { className: 'ai-clash-opt' }, [
+            el('input', {
+              type: 'radio',
+              name: groupName,
+              value: val,
+              checked: pt.resolution === val,
+              onchange: () => { pt.resolution = val; }
+            }),
+            el('span', { textContent: labelText })
+          ]);
+          wrapper.appendChild(
+            el('div', { className: 'ai-clash-box' }, [
+              el('div', { className: 'ai-clash-title', textContent: `Clash with ${names}` }),
+              el('div', { className: 'ai-clash-opts' }, [
+                mkOpt('keep', 'Keep existing'),
+                mkOpt('overlap', 'Allow overlap'),
+                mkOpt('replace', 'Replace')
+              ])
+            ])
+          );
+        }
+
+        frag.appendChild(wrapper);
+      });
+      draftList.replaceChildren(frag);
+    }
+
+    resetApplyButton();
+  }
+
+  async function handleGeneratePlan() {
+    if (!live || state.isGenerating) return;
+    const aiInput = $('#aiInput', live);
+    const aiGenerate = $('#aiGenerate', live);
+    const draftList = $('#draftList', live);
+
+    setAiError('');
+    if (state.isRecording) stopVoiceRecognition();
+
+    const dateObj = getActiveDateObj();
+    const dateKey = state.activeDateKey;
+    const typed = aiInput ? aiInput.value.trim() : '';
+    const isModifying = Boolean(typed && state.proposal && state.proposal.dateKey === dateKey);
+    const promptText = isModifying ? state.proposal.promptText : (typed || 'Plan a calm, realistic day protecting morning focus.');
+    const modifyInstruction = isModifying ? typed : '';
+    const previousProposal = isModifying ? state.proposal : null;
+
+    state.isGenerating = true;
+    if (aiGenerate) {
+      aiGenerate.disabled = true;
+      aiGenerate.textContent = 'Planning…';
+    }
+    if (draftList) draftList.classList.add('is-refreshing');
+
+    try {
+      const plan = await requestGeminiPlan(dateKey, dateObj, promptText, modifyInstruction, previousProposal);
+      createPendingProposal(dateKey, dateObj, plan, isModifying ? `${promptText} (${modifyInstruction})` : promptText);
+      if (aiInput) aiInput.value = '';
+      renderLiveAI();
+      showToast(live, `Draft ready · ${plan.tasks.length} block${plan.tasks.length === 1 ? '' : 's'} for ${dateKey}.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to generate your plan right now. Please try again.';
+      setAiError(msg);
+      showToast(live, 'Could not generate plan — see notice above.');
+    } finally {
+      state.isGenerating = false;
+      if (draftList) draftList.classList.remove('is-refreshing');
+      if (aiGenerate) {
+        aiGenerate.textContent = 'Generate Plan';
+        aiGenerate.disabled = false;
+      }
+    }
+  }
+
+  function approveProposal() {
+    const applyButton = $('#applyDrafts', live);
+    if (!applyButton) return;
+
+    // If user hasn't generated a live proposal yet, apply the checked starter sample cards directly
+    if (!state.proposal) {
+      const draftCards = $$('.draft-card.is-on', live);
+      if (draftCards.length === 0) {
+        showToast(live, 'Pick at least one block to apply.');
+        return;
+      }
+      const key = state.activeDateKey;
+      const day = getDayBucket(key, true);
+      const existingSigs = new Set(day.tasks.map((t) => `${t.title.toLowerCase()}|${t.startTime}`));
+      let added = 0;
+      draftCards.forEach((card) => {
+        const title = card.dataset.sampleTitle || $('.draft-title', card)?.textContent?.trim() || 'Focus block';
+        const startTime = card.dataset.sampleStart || '09:00';
+        const durationMinutes = Number(card.dataset.sampleDur) || 45;
+        const category = normalizeCategory(card.dataset.sampleCat || 'Work');
+        const sig = `${title.toLowerCase()}|${startTime}`;
+        if (!existingSigs.has(sig)) {
+          day.tasks.push({ id: makeId('t'), title, startTime, durationMinutes, category, done: false });
+          existingSigs.add(sig);
+          added += 1;
+        }
+      });
+      sortTasksInPlace(day.tasks);
+      saveData();
+      renderAll();
+      applyButton.classList.add('is-applied');
+      const label = $('span', applyButton);
+      const icon = $('use', applyButton);
+      if (label) label.textContent = "Added to Schedule";
+      if (icon) icon.setAttribute('href', '#i-check');
+      showToast(live, added > 0 ? `${added} block${added === 1 ? '' : 's'} added to ${key}.` : 'Those blocks are already on your schedule.');
+      return;
+    }
+
+    const p = state.proposal;
+    recomputeProposalConflicts();
+    const includedTasks = p.tasks.filter((t) => t.include);
+    const selectedPrios = p.top3Priorities.filter((x) => x.selected);
+
+    if (includedTasks.length === 0 && selectedPrios.length === 0) {
+      showToast(live, 'Pick at least one block or priority to apply.');
+      return;
+    }
+
     const day = getDayBucket(p.dateKey, true);
+    let addedPrios = 0;
     let addedTasks = 0;
     let replacedCount = 0;
     let skippedClashes = 0;
 
     // 1. Priorities
-    const selectedPrios = p.top3Priorities.filter((x) => x.selected);
-    let addedPrios = 0;
     if (selectedPrios.length > 0) {
       if (p.priorityMode === 'replace') {
         day.priorities = selectedPrios.slice(0, 3).map((x) => ({
@@ -1757,22 +2323,12 @@
       }
     }
 
-    // 2. Tasks (never silently overwrite)
+    // 2. Tasks (never silently overwrite clashes)
     const idsToRemove = new Set();
     const tasksToAdd = [];
 
-    for (const pt of p.tasks) {
-      if (pt.conflicts.length === 0 || pt.resolution === 'add') {
-        tasksToAdd.push({
-          id: makeId('t'),
-          startTime: pt.startTime,
-          title: pt.title,
-          category: pt.category,
-          durationMinutes: pt.durationMinutes,
-          done: false
-        });
-        addedTasks += 1;
-      } else if (pt.resolution === 'overlap') {
+    for (const pt of includedTasks) {
+      if (pt.conflicts.length === 0 || pt.resolution === 'add' || pt.resolution === 'overlap') {
         tasksToAdd.push({
           id: makeId('t'),
           startTime: pt.startTime,
@@ -1783,9 +2339,7 @@
         });
         addedTasks += 1;
       } else if (pt.resolution === 'replace') {
-        for (const existing of pt.conflicts) {
-          idsToRemove.add(existing.id);
-        }
+        for (const existing of pt.conflicts) idsToRemove.add(existing.id);
         tasksToAdd.push({
           id: makeId('t'),
           startTime: pt.startTime,
@@ -1809,94 +2363,918 @@
     cleanupDayIfEmpty(p.dateKey);
     saveData();
 
-    // Switch view to the proposal's date so user sees scheduled items.
-    const today = getLocalDateWithOffset(0);
-    const targetParts = p.dateKey.split('-').map(Number);
-    const targetDate = new Date(targetParts[0], targetParts[1] - 1, targetParts[2]);
-    const diffDays = Math.round((targetDate - today) / 86400000);
-    if (diffDays >= -1 && diffDays <= 1) {
-      state.dayOffset = diffDays;
-    }
-
+    state.activeDateKey = p.dateKey;
     state.proposal = null;
     renderAll();
+
+    applyButton.classList.add('is-applied');
+    const label = $('span', applyButton);
+    const icon = $('use', applyButton);
+    if (label) label.textContent = "Added to Schedule";
+    if (icon) icon.setAttribute('href', '#i-check');
 
     const parts = [];
     if (addedTasks > 0) parts.push(`Scheduled ${addedTasks} task${addedTasks === 1 ? '' : 's'}`);
     if (addedPrios > 0) parts.push(`${addedPrios} priorit${addedPrios === 1 ? 'y' : 'ies'}`);
     if (replacedCount > 0) parts.push(`replaced ${replacedCount}`);
     if (skippedClashes > 0) parts.push(`skipped ${skippedClashes} clash${skippedClashes === 1 ? '' : 'es'}`);
-    showToast(parts.join(' · ') || 'No changes applied.', 'success');
+    showToast(live, parts.join(' · ') || 'No changes applied.');
   }
 
-  function discardProposal() {
-    state.proposal = null;
-    renderProposal();
-    showToast('Proposal discarded. Schedule unchanged.', 'info');
+  /* ==========================================================================
+     04 · Future Booking Sheet (Expandable Calendar + Real localStorage Booking)
+     ========================================================================== */
+
+  const booking = $('#phone-booking');
+  const switchHandlers = new Map();
+
+  function initFutureBooking() {
+    if (!booking) return;
+    const sheet = $('#bookingSheet', booking);
+    const dim = $('#bookingDim', booking);
+    const reopen = $('#reopenSheet', booking);
+    const closeButton = $('#sheetClose', booking);
+    const dateValue = $('#dateValue', booking);
+    const bookButton = $('#bookBtn', booking);
+    const bookLabel = $('#bookBtnText', booking);
+    const holdSwitch = $('#holdSwitch', booking);
+    const titleInput = $('#bookingTitleInput', booking);
+
+    function resetBooking() {
+      if (!bookButton || !bookButton.classList.contains('is-booked')) return;
+      bookButton.classList.remove('is-booked');
+      if (bookLabel) bookLabel.textContent = 'Book Slot';
+      const icon = $('use', bookButton);
+      if (icon) icon.setAttribute('href', '#i-calendar-plus');
+    }
+
+    function selectInGroup(buttons, selectedBtn) {
+      buttons.forEach((button) => {
+        const active = button === selectedBtn;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    const MAX_YEARS_AHEAD = 10;
+    const dateField = $('.date-field', booking);
+    const dateTrigger = $('#dateTrigger', booking);
+    const dateSub = $('#dateSub', booking);
+    const dateCalendar = $('#dateCalendar', booking);
+    const calPrev = $('#calPrev', booking);
+    const calNext = $('#calNext', booking);
+    const calTitle = $('#calTitle', booking);
+    const calTitleText = $('#calTitleText', booking);
+    const calDaysView = $('#calDaysView', booking);
+    const calMonthsView = $('#calMonthsView', booking);
+    const calYearsView = $('#calYearsView', booking);
+    const calDays = $('#calDays', booking);
+    const calMonths = $('#calMonths', booking);
+    const calYears = $('#calYears', booking);
+
+    const today = startOfDay(new Date());
+    const maxYear = today.getFullYear() + MAX_YEARS_AHEAD;
+    const maxDate = new Date(maxYear, 11, 31);
+
+    function isDisabledDate(date) {
+      return date.getTime() < today.getTime() || date.getTime() > maxDate.getTime();
+    }
+
+    function relativeLabel(date) {
+      const days = Math.round((startOfDay(date).getTime() - today.getTime()) / DAY_MS);
+      if (days <= 0) return 'Today';
+      if (days === 1) return 'Tomorrow';
+      if (days < 21) return `In ${days} days`;
+      if (days < 60) return `In ${Math.round(days / 7)} weeks`;
+      const months = Math.max(1, Math.round(days / 30.44));
+      return months === 1 ? 'In 1 month' : `In ${months} months`;
+    }
+
+    let selected = parseISODate(dateTrigger && dateTrigger.dataset.selected) || getLocalDateWithOffset(7);
+    if (selected.getTime() < today.getTime()) selected = getLocalDateWithOffset(1);
+    if (selected.getTime() > maxDate.getTime()) selected = new Date(maxDate);
+    let viewYear = selected.getFullYear();
+    let viewMonth = selected.getMonth();
+    let calView = 'days';
+
+    function commitDate(date) {
+      selected = startOfDay(date);
+      if (dateTrigger) dateTrigger.dataset.selected = toLocalDateKey(selected);
+      if (dateValue) dateValue.textContent = formatDateLabel(selected);
+      if (dateSub) dateSub.textContent = relativeLabel(selected);
+      resetBooking();
+    }
+
+    function setCalendarOpen(open, options) {
+      if (!dateTrigger || !dateCalendar) return;
+      const shouldScroll = !options || options.scroll !== false;
+      dateTrigger.setAttribute('aria-expanded', String(open));
+      dateCalendar.inert = !open;
+      dateCalendar.setAttribute('aria-hidden', String(!open));
+      if (dateField) dateField.classList.toggle('is-open', open);
+      if (!open) return;
+      calView = 'days';
+      viewYear = selected.getFullYear();
+      viewMonth = selected.getMonth();
+      renderCalendar();
+      if (shouldScroll) {
+        window.setTimeout(() => {
+          dateCalendar.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+        }, reduceMotion ? 0 : 140);
+      }
+    }
+
+    const monthIndex = (year, month) => year * 12 + month;
+    function canStep(delta) {
+      if (calView === 'days') {
+        const next = monthIndex(viewYear, viewMonth) + delta;
+        return next >= monthIndex(today.getFullYear(), today.getMonth()) && next <= monthIndex(maxYear, 11);
+      }
+      if (calView === 'months') {
+        const next = viewYear + delta;
+        return next >= today.getFullYear() && next <= maxYear;
+      }
+      return false;
+    }
+
+    function stepView(delta) {
+      if (!canStep(delta)) return;
+      if (calView === 'days') {
+        const next = new Date(viewYear, viewMonth + delta, 1);
+        viewYear = next.getFullYear();
+        viewMonth = next.getMonth();
+      } else if (calView === 'months') {
+        viewYear += delta;
+      }
+      renderCalendar();
+    }
+
+    function focusFirst(container, selector) {
+      if (!container) return false;
+      const target = container.querySelector(selector);
+      if (!target) return false;
+      target.focus({ preventScroll: true });
+      return true;
+    }
+
+    function renderDays() {
+      if (!calDays) return;
+      const lead = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const totalCells = Math.ceil((lead + daysInMonth) / 7) * 7;
+      const cells = document.createDocumentFragment();
+      for (let index = 0; index < totalCells; index++) {
+        const dayNumber = index - lead + 1;
+        if (dayNumber < 1 || dayNumber > daysInMonth) {
+          const blank = document.createElement('span');
+          blank.className = 'cal-blank';
+          blank.setAttribute('aria-hidden', 'true');
+          cells.appendChild(blank);
+          continue;
+        }
+        const date = new Date(viewYear, viewMonth, dayNumber);
+        const disabled = isDisabledDate(date);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cal-day';
+        button.dataset.day = toLocalDateKey(date);
+        button.textContent = String(dayNumber);
+        button.disabled = disabled;
+        button.setAttribute('aria-label', `${DAY_LONG[date.getDay()]} ${dayNumber} ${MONTH_LONG[viewMonth]} ${viewYear}${disabled ? ', unavailable' : ''}`);
+        if (date.getTime() === today.getTime()) button.classList.add('is-today');
+        if (date.getTime() === selected.getTime()) {
+          button.classList.add('is-selected');
+          button.setAttribute('aria-pressed', 'true');
+        }
+        cells.appendChild(button);
+      }
+      calDays.replaceChildren(cells);
+      const tabbable = calDays.querySelector('.cal-day.is-selected:not(:disabled)') || calDays.querySelector('.cal-day:not(:disabled)');
+      $$('.cal-day', calDays).forEach((button) => { button.tabIndex = button === tabbable ? 0 : -1; });
+    }
+
+    function renderMonths() {
+      if (!calMonths) return;
+      const cells = document.createDocumentFragment();
+      MONTH_SHORT.forEach((name, month) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cal-cell';
+        button.dataset.month = String(month);
+        button.textContent = name;
+        const disabled = viewYear === today.getFullYear() && month < today.getMonth();
+        button.disabled = disabled;
+        button.setAttribute('aria-label', `${MONTH_LONG[month]} ${viewYear}${disabled ? ', unavailable' : ''}`);
+        if (viewYear === today.getFullYear() && month === today.getMonth()) button.classList.add('is-current');
+        if (viewYear === selected.getFullYear() && month === selected.getMonth()) {
+          button.classList.add('is-selected');
+          button.setAttribute('aria-pressed', 'true');
+        }
+        cells.appendChild(button);
+      });
+      calMonths.replaceChildren(cells);
+    }
+
+    function renderYears() {
+      if (!calYears) return;
+      const cells = document.createDocumentFragment();
+      for (let year = today.getFullYear(); year <= maxYear; year++) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cal-cell';
+        button.dataset.year = String(year);
+        button.textContent = String(year);
+        button.setAttribute('aria-label', String(year));
+        if (year === today.getFullYear()) button.classList.add('is-current');
+        if (year === selected.getFullYear()) {
+          button.classList.add('is-selected');
+          button.setAttribute('aria-pressed', 'true');
+        }
+        cells.appendChild(button);
+      }
+      calYears.replaceChildren(cells);
+    }
+
+    function renderCalendar() {
+      if (!dateCalendar) return;
+      if (calDaysView) calDaysView.hidden = calView !== 'days';
+      if (calMonthsView) calMonthsView.hidden = calView !== 'months';
+      if (calYearsView) calYearsView.hidden = calView !== 'years';
+      if (calTitleText) {
+        calTitleText.textContent = calView === 'days'
+          ? `${MONTH_LONG[viewMonth]} ${viewYear}`
+          : calView === 'months'
+            ? String(viewYear)
+            : `${today.getFullYear()} – ${maxYear}`;
+      }
+      if (calTitle) {
+        calTitle.disabled = calView === 'years';
+        calTitle.setAttribute('aria-label', calView === 'days' ? 'Choose month and year' : calView === 'months' ? 'Choose year' : 'Year range');
+      }
+      if (calPrev) {
+        calPrev.disabled = !canStep(-1);
+        calPrev.setAttribute('aria-label', calView === 'months' ? 'Previous year' : 'Previous month');
+      }
+      if (calNext) {
+        calNext.disabled = !canStep(1);
+        calNext.setAttribute('aria-label', calView === 'months' ? 'Next year' : 'Next month');
+      }
+      if (calView === 'days') renderDays();
+      else if (calView === 'months') renderMonths();
+      else renderYears();
+    }
+
+    if (dateTrigger) {
+      dateTrigger.addEventListener('click', () => {
+        setCalendarOpen(dateTrigger.getAttribute('aria-expanded') !== 'true');
+      });
+    }
+    if (calPrev) calPrev.addEventListener('click', () => stepView(-1));
+    if (calNext) calNext.addEventListener('click', () => stepView(1));
+
+    if (calTitle) {
+      calTitle.addEventListener('click', () => {
+        if (calView === 'days') {
+          calView = 'months';
+          renderCalendar();
+          if (!focusFirst(calMonths, '.cal-cell.is-selected:not(:disabled)')) focusFirst(calMonths, '.cal-cell:not(:disabled)');
+        } else if (calView === 'months') {
+          calView = 'years';
+          renderCalendar();
+          if (!focusFirst(calYears, '.cal-cell.is-selected')) focusFirst(calYears, '.cal-cell');
+        }
+      });
+    }
+
+    if (calMonths) {
+      calMonths.addEventListener('click', (event) => {
+        const button = event.target.closest('.cal-cell');
+        if (!button || button.disabled) return;
+        viewMonth = Number(button.dataset.month);
+        calView = 'days';
+        renderCalendar();
+        if (!focusFirst(calDays, '.cal-day.is-selected:not(:disabled)')) focusFirst(calDays, '.cal-day:not(:disabled)');
+      });
+    }
+
+    if (calYears) {
+      calYears.addEventListener('click', (event) => {
+        const button = event.target.closest('.cal-cell');
+        if (!button) return;
+        viewYear = Number(button.dataset.year);
+        if (viewYear === today.getFullYear() && viewMonth < today.getMonth()) viewMonth = today.getMonth();
+        calView = 'months';
+        renderCalendar();
+        if (!focusFirst(calMonths, '.cal-cell.is-selected:not(:disabled)')) focusFirst(calMonths, '.cal-cell:not(:disabled)');
+      });
+    }
+
+    if (calDays) {
+      calDays.addEventListener('click', (event) => {
+        const button = event.target.closest('.cal-day');
+        if (!button || button.disabled) return;
+        const date = parseISODate(button.dataset.day);
+        if (!date) return;
+        commitDate(date);
+        setCalendarOpen(false);
+        if (dateTrigger) dateTrigger.focus({ preventScroll: true });
+      });
+
+      calDays.addEventListener('keydown', (event) => {
+        const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+        const offset = offsets[event.key];
+        if (!offset) return;
+        const button = event.target.closest('.cal-day');
+        if (!button) return;
+        const current = parseISODate(button.dataset.day);
+        if (!current) return;
+        event.preventDefault();
+        const next = new Date(current.getFullYear(), current.getMonth(), current.getDate() + offset);
+        if (isDisabledDate(next)) return;
+        viewYear = next.getFullYear();
+        viewMonth = next.getMonth();
+        renderCalendar();
+        focusFirst(calDays, `[data-day="${toLocalDateKey(next)}"]`);
+      });
+    }
+
+    commitDate(selected);
+    setCalendarOpen(false, { scroll: false });
+
+    if (titleInput) titleInput.addEventListener('input', resetBooking);
+
+    ['.slot-chip', '.pill-cat', '.repeat-seg button'].forEach((selector) => {
+      const buttons = $$(selector, booking);
+      buttons.forEach((button) => {
+        button.addEventListener('click', () => {
+          selectInGroup(buttons, button);
+          resetBooking();
+        });
+      });
+    });
+
+    if (holdSwitch) switchHandlers.set(holdSwitch, () => resetBooking());
+
+    if (bookButton) {
+      bookButton.addEventListener('click', () => {
+        if (bookButton.classList.contains('is-booked')) return;
+        const timeChip = $('.slot-chip.is-active', booking);
+        const startTime = (timeChip && timeChip.dataset.time) || '13:00';
+        const timeText = timeChip ? timeChip.textContent.trim() : '1:00 PM';
+        const catChip = $('.pill-cat.is-active', booking);
+        const category = normalizeCategory((catChip && catChip.dataset.cat) || 'Creative');
+        const repeatChip = $('.repeat-seg button.is-active', booking);
+        const repeatText = (repeatChip && repeatChip.dataset.repeat) || 'Once';
+        const holdOn = holdSwitch ? holdSwitch.getAttribute('aria-checked') === 'true' : false;
+        const customTitle = titleInput ? titleInput.value.trim().slice(0, 140) : '';
+        const taskTitle = customTitle || `${category} focus block`;
+
+        // Generate dates for Once / Daily (7d) / Weekly (4w) / Monthly (3m)
+        const targetDates = [new Date(selected)];
+        if (repeatText === 'Daily') {
+          for (let i = 1; i < 7; i++) {
+            targetDates.push(new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() + i));
+          }
+        } else if (repeatText === 'Weekly') {
+          for (let i = 1; i < 4; i++) {
+            targetDates.push(new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() + i * 7));
+          }
+        } else if (repeatText === 'Monthly') {
+          for (let i = 1; i < 3; i++) {
+            targetDates.push(new Date(selected.getFullYear(), selected.getMonth() + i, selected.getDate()));
+          }
+        }
+
+        let createdCount = 0;
+        targetDates.forEach((d) => {
+          const key = toLocalDateKey(d);
+          const day = getDayBucket(key, true);
+          const sig = `${taskTitle.toLowerCase()}|${startTime}`;
+          const exists = day.tasks.some((t) => `${t.title.toLowerCase()}|${t.startTime}` === sig);
+          if (!exists) {
+            const newTask = {
+              id: makeId('t'),
+              startTime,
+              title: taskTitle,
+              category,
+              durationMinutes: 45,
+              done: false
+            };
+            if (holdOn) newTask.tentative = true;
+            day.tasks.push(newTask);
+            sortTasksInPlace(day.tasks);
+            createdCount += 1;
+          }
+        });
+
+        saveData();
+        renderAll();
+
+        const dateText = dateValue ? dateValue.textContent : '';
+        const shortDate = dateText.replace(/^[A-Za-z]{3}, /, '');
+        const repeatNote = repeatText !== 'Once' ? ` · ${repeatText} (${createdCount})` : '';
+
+        bookButton.classList.add('is-booked');
+        if (bookLabel) bookLabel.textContent = holdOn ? 'Hold Saved' : 'Slot Booked';
+        const icon = $('use', bookButton);
+        if (icon) icon.setAttribute('href', '#i-check');
+        showToast(
+          booking,
+          holdOn
+            ? `Tentative hold saved · ${shortDate}, ${timeText}${repeatNote}`
+            : `Booked · ${shortDate}, ${timeText}${repeatNote}`
+        );
+      });
+    }
+
+    function closeSheet() {
+      if (dateTrigger && dateTrigger.getAttribute('aria-expanded') === 'true') setCalendarOpen(false, { scroll: false });
+      booking.classList.add('is-closed');
+      sheet.setAttribute('aria-hidden', 'true');
+      sheet.inert = true;
+      if (reopen) {
+        reopen.hidden = false;
+        reopen.focus({ preventScroll: true });
+      }
+    }
+
+    function openSheet() {
+      booking.classList.remove('is-closed');
+      sheet.removeAttribute('aria-hidden');
+      sheet.inert = false;
+      if (reopen) reopen.hidden = true;
+      sheet.focus({ preventScroll: true });
+    }
+
+    if (closeButton) closeButton.addEventListener('click', closeSheet);
+    if (dim) dim.addEventListener('click', closeSheet);
+    if (reopen) reopen.addEventListener('click', openSheet);
+    booking.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || booking.classList.contains('is-closed')) return;
+      if (dateTrigger && dateTrigger.getAttribute('aria-expanded') === 'true') {
+        setCalendarOpen(false, { scroll: false });
+        dateTrigger.focus({ preventScroll: true });
+        return;
+      }
+      closeSheet();
+    });
   }
 
-  /* ---------------------------------- */
-  /* Settings & JSON Backup             */
-  /* ---------------------------------- */
-  function openSettingsDialog() {
-    dom.settingsModel.value = state.model;
-    dom.settingsBackupStatus.textContent = '';
-    applyTheme(state.theme, false);
+  /* ==========================================================================
+     05 · Yearly Goals Cascade (Persisted + Push to Active Day's Schedule)
+     ========================================================================== */
 
-    if (typeof dom.settingsDialog.showModal === 'function') {
-      dom.settingsDialog.showModal();
-    } else {
-      dom.settingsDialog.setAttribute('open', '');
+  const goalsScreen = $('#phone-goals');
+
+  function computeGoalPercent() {
+    const g = state.goals;
+    const mAvg = g.milestones.length
+      ? g.milestones.reduce((sum, m) => sum + (m.done ? 100 : m.pct), 0) / g.milestones.length
+      : 0;
+    const sAvg = g.sprints.length
+      ? g.sprints.reduce((sum, s) => sum + (s.done ? 100 : Math.round((s.doneSteps / Math.max(1, s.totalSteps)) * 100)), 0) / g.sprints.length
+      : 0;
+    return Math.round((mAvg + sAvg) / 2);
+  }
+
+  function renderGoals() {
+    if (!goalsScreen) return;
+    const g = state.goals;
+    const pct = computeGoalPercent();
+
+    const yearPill = $('#goalYearPill', goalsScreen);
+    const goalTitle = $('#goalTitle', goalsScreen);
+    const goalPct = $('#goalPct', goalsScreen);
+    const goalBar = $('#goalBar', goalsScreen);
+    const goalBarFill = $('#goalBarFill', goalsScreen);
+    const goalTarget = $('#goalTarget', goalsScreen);
+    const goalRemaining = $('#goalRemaining', goalsScreen);
+
+    if (yearPill) yearPill.textContent = String(g.year);
+    if (goalTitle) goalTitle.textContent = g.title;
+    if (goalPct) {
+      goalPct.setAttribute('aria-label', `${pct} percent complete`);
+      goalPct.replaceChildren(document.createTextNode(String(pct)), el('span', { textContent: '%' }));
+    }
+    if (goalBar) goalBar.setAttribute('aria-valuenow', String(pct));
+    if (goalBarFill) goalBarFill.style.width = `${pct}%`;
+    if (goalTarget) goalTarget.textContent = `Target · ${g.targetLabel}`;
+    if (goalRemaining) goalRemaining.textContent = `${Math.max(0, 100 - pct)}% to go`;
+
+    const profileGoalsVal = $('#profileGoalsVal');
+    if (profileGoalsVal) profileGoalsVal.textContent = `${pct}%`;
+
+    // Monthly Milestones
+    const monthlyMeta = $('#monthlyMeta', goalsScreen);
+    const monthlyList = $('#monthlyList', goalsScreen);
+    const mDone = g.milestones.filter((m) => m.done).length;
+    if (monthlyMeta) monthlyMeta.textContent = `${mDone} of ${g.milestones.length}`;
+    if (monthlyList) {
+      const frag = document.createDocumentFragment();
+      g.milestones.forEach((m) => {
+        const tick = el('i', { className: `tick${m.done ? ' is-done' : ''}` }, m.done ? svgUse('#i-check') : null);
+        frag.appendChild(
+          el('div', { className: 'mini-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'mini-row-btn',
+              'aria-pressed': String(m.done),
+              onclick: () => {
+                m.done = !m.done;
+                saveGoalsState();
+                renderGoals();
+              }
+            }, [
+              el('span', { className: 'mini-name' }, [tick, document.createTextNode(m.title)]),
+              el('b', { className: 'mini-val', textContent: `${m.done ? 100 : m.pct}%` })
+            ])
+          ])
+        );
+      });
+      monthlyList.replaceChildren(frag);
+    }
+
+    // Weekly Sprints
+    const weeklyList = $('#weeklyList', goalsScreen);
+    if (weeklyList) {
+      const frag = document.createDocumentFragment();
+      g.sprints.forEach((s) => {
+        const tick = el('i', { className: `tick${s.done ? ' is-done' : ''}` }, s.done ? svgUse('#i-check') : null);
+        const dots = el('span', { className: 'dots', 'aria-hidden': 'true' });
+        const filled = s.done ? s.totalSteps : s.doneSteps;
+        for (let i = 0; i < s.totalSteps; i++) {
+          dots.appendChild(el('i', { className: i < filled ? 'on' : '' }));
+        }
+        frag.appendChild(
+          el('div', { className: 'mini-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'mini-row-btn',
+              'aria-pressed': String(s.done),
+              onclick: () => {
+                s.done = !s.done;
+                saveGoalsState();
+                renderGoals();
+              }
+            }, [
+              el('span', { className: 'mini-name' }, [tick, document.createTextNode(s.title)]),
+              dots,
+              el('b', { className: 'mini-val', textContent: `${filled}/${s.totalSteps}` })
+            ])
+          ])
+        );
+      });
+      weeklyList.replaceChildren(frag);
+    }
+
+    // Today's Tasks chips
+    const todayGrid = $('#todayGrid', goalsScreen);
+    const todayMeta = $('#todayMeta', goalsScreen);
+    const readyCount = g.todayTasks.filter((t) => t.checked).length;
+    if (todayMeta) todayMeta.textContent = `${readyCount} of ${g.todayTasks.length} ready`;
+    if (todayGrid) {
+      const frag = document.createDocumentFragment();
+      g.todayTasks.forEach((t) => {
+        frag.appendChild(
+          el('button', {
+            type: 'button',
+            className: `task-chip${t.checked ? ' is-checked' : ''}`,
+            'aria-pressed': String(t.checked),
+            onclick: () => {
+              t.checked = !t.checked;
+              saveGoalsState();
+              resetPushButton();
+              renderGoals();
+            }
+          }, [
+            el('i', { className: 'task-check', 'aria-hidden': 'true' }, svgUse('#i-check')),
+            el('span', { textContent: t.title })
+          ])
+        );
+      });
+      todayGrid.replaceChildren(frag);
     }
   }
 
-  function closeSettingsDialog() {
-    if (typeof dom.settingsDialog.close === 'function' && dom.settingsDialog.open) {
-      dom.settingsDialog.close();
-    } else {
-      dom.settingsDialog.removeAttribute('open');
-    }
+  function resetPushButton() {
+    const pushButton = $('#pushBtn', goalsScreen);
+    const pushLabel = $('#pushBtnText', goalsScreen);
+    if (!pushButton) return;
+    pushButton.classList.remove('is-pushed');
+    if (pushLabel) pushLabel.textContent = 'Push to Schedule';
+    const icon = $('use', pushButton);
+    if (icon) icon.setAttribute('href', '#i-arrow-right');
   }
 
-  function handleSaveModel() {
-    const raw = dom.settingsModel.value.trim();
-    if (!raw || !/^[a-zA-Z0-9._-]+$/.test(raw)) {
-      showToast('Enter a valid model ID (letters, numbers, dots, hyphens).', 'warning');
+  function findNextOpenSlot(dayTasks, durationMinutes = 45) {
+    const now = new Date();
+    const startHour = Math.max(9, Math.min(18, now.getHours() + 1));
+    for (let h = startHour; h <= 21; h++) {
+      const candidate = `${String(h).padStart(2, '0')}:00`;
+      if (!dayTasks.some((t) => tasksOverlap(candidate, durationMinutes, t.startTime, t.durationMinutes))) {
+        return candidate;
+      }
+    }
+    for (let h = 8; h < startHour; h++) {
+      const candidate = `${String(h).padStart(2, '0')}:00`;
+      if (!dayTasks.some((t) => tasksOverlap(candidate, durationMinutes, t.startTime, t.durationMinutes))) {
+        return candidate;
+      }
+    }
+    return '15:00';
+  }
+
+  function handlePushGoalsToSchedule() {
+    const pushButton = $('#pushBtn', goalsScreen);
+    const pushLabel = $('#pushBtnText', goalsScreen);
+    if (!pushButton || pushButton.classList.contains('is-pushed')) return;
+
+    const selectedTasks = state.goals.todayTasks.filter((t) => t.checked);
+    if (selectedTasks.length === 0) {
+      showToast(goalsScreen, 'Pick at least one task to push.');
       return;
     }
-    state.model = raw;
-    safeSetStorage(STORAGE_KEYS.model, raw);
-    renderHeaderAndMode();
+
+    const key = state.activeDateKey;
+    const day = getDayBucket(key, true);
+    let added = 0;
+    selectedTasks.forEach((gt) => {
+      const exists = day.tasks.some((t) => t.title.toLowerCase() === gt.title.toLowerCase());
+      if (exists) return;
+      const slot = findNextOpenSlot(day.tasks, gt.durationMinutes || 45);
+      day.tasks.push({
+        id: makeId('t'),
+        startTime: slot,
+        title: gt.title,
+        category: normalizeCategory(gt.category || 'Work'),
+        durationMinutes: gt.durationMinutes || 45,
+        done: false
+      });
+      added += 1;
+    });
+
+    sortTasksInPlace(day.tasks);
+    saveData();
+    renderAll();
+
+    pushButton.classList.add('is-pushed');
+    if (pushLabel) pushLabel.textContent = 'Pushed to Schedule';
+    const icon = $('use', pushButton);
+    if (icon) icon.setAttribute('href', '#i-check');
     showToast(
-      raw === DEFAULT_MODEL
-        ? `Model set to ${DEFAULT_MODEL}.`
-        : `Saved ${raw}. Note: the proxy currently runs ${DEFAULT_MODEL}.`,
-      'success'
+      goalsScreen,
+      added > 0
+        ? `${added} task${added === 1 ? '' : 's'} added to ${key}.`
+        : 'Selected goal tasks are already on your schedule.'
     );
   }
 
-  function handleExportJson() {
+  /* ==========================================================================
+     06 · Profile, Settings, Analytics, Achievements, Backup & Feedback Webhook
+     ========================================================================== */
+
+  const profile = $('#phone-profile');
+
+  function computeAnalytics() {
+    const today = startOfDay(new Date());
+    const last7Keys = new Set();
+    for (let i = 0; i < 7; i++) {
+      last7Keys.add(toLocalDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)));
+    }
+
+    let weekTotal = 0;
+    let weekDone = 0;
+    let weekMinutes = 0;
+    let totalTasks = 0;
+    let totalDoneTasks = 0;
+    let totalDonePrios = 0;
+    const catCounts = { Work: 0, Learning: 0, Creative: 0, Personal: 0 };
+    const activeDays = Object.keys(state.data.days).sort();
+
+    for (const [dateKey, day] of Object.entries(state.data.days)) {
+      const inWeek = last7Keys.has(dateKey);
+      day.tasks.forEach((t) => {
+        totalTasks += 1;
+        if (t.done) totalDoneTasks += 1;
+        if (catCounts[t.category] !== undefined) catCounts[t.category] += 1;
+        if (inWeek) {
+          weekTotal += 1;
+          if (t.done) weekDone += 1;
+          weekMinutes += t.durationMinutes;
+        }
+      });
+      day.priorities.forEach((p) => {
+        if (p.done) totalDonePrios += 1;
+        if (inWeek) {
+          weekTotal += 1;
+          if (p.done) weekDone += 1;
+        }
+      });
+    }
+
+    // Streak of consecutive days ending today or yesterday with at least 1 saved item
+    let streak = 0;
+    for (let offset = 0; offset < 365; offset++) {
+      const key = toLocalDateKey(getLocalDateWithOffset(-offset));
+      const d = state.data.days[key];
+      if (d && (d.tasks.length > 0 || d.priorities.length > 0)) {
+        streak += 1;
+      } else if (offset === 0) {
+        continue;
+      } else {
+        break;
+      }
+    }
+
+    const weekPct = weekTotal === 0 ? 0 : Math.round((weekDone / weekTotal) * 100);
+    return {
+      weekTotal,
+      weekDone,
+      weekPct,
+      weekHours: (weekMinutes / 60).toFixed(1),
+      totalTasks,
+      totalDoneTasks,
+      totalDonePrios,
+      catCounts,
+      daysPlanned: activeDays.length,
+      streak
+    };
+  }
+
+  function computeAchievements() {
+    const stats = computeAnalytics();
+    const today = getDayBucket(toLocalDateKey(new Date()), false);
+    const allTop3Done = today.priorities.length === 3 && today.priorities.every((p) => p.done);
+    const list = [
+      { title: 'First Focus Block', desc: 'Schedule at least 1 task on your timeline.', unlocked: stats.totalTasks >= 1, cat: 'work' },
+      { title: 'Task Finisher', desc: 'Complete 3 or more scheduled tasks.', unlocked: stats.totalDoneTasks >= 3, cat: 'personal' },
+      { title: 'Top 3 Sweeper', desc: 'Check off all 3 Top Priorities in a day.', unlocked: allTop3Done || stats.totalDonePrios >= 3, cat: 'creative' },
+      { title: 'Balanced Week', desc: 'Plan across 3 or more categories.', unlocked: Object.values(stats.catCounts).filter((n) => n > 0).length >= 3, cat: 'learning' },
+      { title: 'Multi-Day Planner', desc: 'Plan schedules across 3+ different dates.', unlocked: stats.daysPlanned >= 3, cat: 'work' },
+      { title: 'Goal Cascade', desc: 'Complete at least one yearly milestone.', unlocked: state.goals.milestones.some((m) => m.done), cat: 'personal' }
+    ];
+    return list;
+  }
+
+  function renderProfile() {
+    if (!profile) return;
+    const acctName = $('#acctName', profile);
+    const acctSub = $('#acctSub', profile);
+    const syncMeta = $('#syncMeta', profile);
+    const spacingText = $('#spacingText', profile);
+    const analyticsVal = $('#profileAnalyticsVal', profile);
+    const achieveVal = $('#profileAchieveVal', profile);
+
+    if (acctName) acctName.textContent = state.settings.userName;
+    if (acctSub) acctSub.textContent = `Model: ${state.model}`;
+    if (syncMeta) {
+      syncMeta.textContent = state.settings.lastBackupAt
+        ? `Last backed up: ${state.settings.lastBackupAt}`
+        : 'Saved locally · Export anytime';
+    }
+    if (spacingText) {
+      spacingText.replaceChildren(
+        document.createTextNode('Timeline spacing: '),
+        el('b', { textContent: state.settings.timelineSpacing })
+      );
+    }
+
+    const stats = computeAnalytics();
+    if (analyticsVal) analyticsVal.textContent = `${stats.weekPct}% this week`;
+
+    const achievements = computeAchievements();
+    const unlockedCount = achievements.filter((a) => a.unlocked).length;
+    if (achieveVal) achieveVal.textContent = `${unlockedCount}/${achievements.length}`;
+
+    // Sync reminder switches
+    const syncSwitch = (id, on) => {
+      const btn = $(id, profile);
+      if (!btn) return;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-checked', String(on));
+    };
+    syncSwitch('#remPlanReady', state.settings.reminders.planReady);
+    syncSwitch('#remNudges', state.settings.reminders.nudges);
+    syncSwitch('#remEvening', state.settings.reminders.eveningReset);
+  }
+
+  function openAnalyticsModal() {
+    const modal = $('#analyticsModal', profile);
+    const container = $('#analyticsContent', profile);
+    if (!modal || !container) return;
+    const stats = computeAnalytics();
+    const maxCat = Math.max(1, ...Object.values(stats.catCounts));
+
+    const grid = el('div', { className: 'analytics-grid' }, [
+      el('div', { className: 'stat-card' }, [
+        el('div', { className: 'stat-label', textContent: '7-Day Completion' }),
+        el('div', { className: 'stat-val', textContent: `${stats.weekPct}%` }),
+        el('div', { className: 'stat-sub', textContent: `${stats.weekDone} of ${stats.weekTotal} items` })
+      ]),
+      el('div', { className: 'stat-card' }, [
+        el('div', { className: 'stat-label', textContent: 'Planned Hours' }),
+        el('div', { className: 'stat-val', textContent: `${stats.weekHours}h` }),
+        el('div', { className: 'stat-sub', textContent: 'Last 7 days' })
+      ]),
+      el('div', { className: 'stat-card' }, [
+        el('div', { className: 'stat-label', textContent: 'Active Streak' }),
+        el('div', { className: 'stat-val', textContent: `${stats.streak}d` }),
+        el('div', { className: 'stat-sub', textContent: `${stats.daysPlanned} total day${stats.daysPlanned === 1 ? '' : 's'}` })
+      ]),
+      el('div', { className: 'stat-card' }, [
+        el('div', { className: 'stat-label', textContent: 'Tasks Finished' }),
+        el('div', { className: 'stat-val', textContent: String(stats.totalDoneTasks) }),
+        el('div', { className: 'stat-sub', textContent: `of ${stats.totalTasks} all-time` })
+      ])
+    ]);
+
+    const bars = el('div', { className: 'cat-bars' });
+    CATEGORIES.forEach((cat) => {
+      const count = stats.catCounts[cat] || 0;
+      const pct = Math.round((count / maxCat) * 100);
+      bars.appendChild(
+        el('div', { className: `cat-bar-row ${cat.toLowerCase()}` }, [
+          el('div', { className: 'cat-bar-top' }, [
+            el('span', { textContent: cat }),
+            el('span', { textContent: `${count} task${count === 1 ? '' : 's'}` })
+          ]),
+          el('div', { className: 'cat-bar-track' }, [
+            el('div', { className: 'cat-bar-fill', style: { width: `${count === 0 ? 0 : Math.max(8, pct)}%` } })
+          ])
+        ])
+      );
+    });
+
+    container.replaceChildren(grid, bars);
+    openInPhoneModal(modal);
+  }
+
+  function openAchievementsModal() {
+    const modal = $('#achievementsModal', profile);
+    const container = $('#achievementsContent', profile);
+    if (!modal || !container) return;
+    const list = computeAchievements();
+    const wrap = el('div', { className: 'achieve-list' });
+    list.forEach((item) => {
+      wrap.appendChild(
+        el('div', { className: `achieve-item ${item.cat}${item.unlocked ? '' : ' is-locked'}` }, [
+          el('div', { className: 'achieve-badge' }, svgUse(item.unlocked ? '#i-check' : '#i-award', 'ic ic-sm')),
+          el('div', { className: 'achieve-copy' }, [
+            el('div', { className: 'achieve-title', textContent: item.title }),
+            el('div', { className: 'achieve-desc', textContent: item.desc })
+          ]),
+          el('span', { className: 'achieve-state', textContent: item.unlocked ? 'Unlocked' : 'Locked' })
+        ])
+      );
+    });
+    container.replaceChildren(wrap);
+    openInPhoneModal(modal);
+  }
+
+  /* ---------- JSON Backup Export & Import (v1 compatible) ---------- */
+
+  function handleExportJson(triggerButton = null) {
+    const now = new Date();
     const backup = {
       app: 'ai-daily-planner',
       version: 1,
-      exportedAt: new Date().toISOString(),
-      theme: state.theme,
+      exportedAt: now.toISOString(),
+      theme: document.documentElement.dataset.theme || 'light',
       model: state.model,
-      days: state.data.days
+      days: state.data.days,
+      settings: state.settings,
+      goals: state.goals
     };
     const json = JSON.stringify(backup, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = el('a', {
       href: url,
-      download: `ai-daily-planner-backup-${toLocalDateKey(new Date())}.json`
+      download: `ai-daily-planner-backup-${toLocalDateKey(now)}.json`
     });
     document.body.appendChild(a);
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    dom.settingsBackupStatus.textContent = 'Backup exported.';
-    showToast('Backup JSON downloaded.', 'success');
+
+    state.settings.lastBackupAt = `Today, ${format12Hour(now.getHours(), now.getMinutes())}`;
+    saveSettings();
+    renderProfile();
+
+    if (triggerButton) {
+      const label = $('span', triggerButton);
+      const icon = $('use', triggerButton);
+      triggerButton.classList.add('is-done');
+      if (label) label.textContent = 'Backed up';
+      if (icon) icon.setAttribute('href', '#i-check');
+      window.setTimeout(() => {
+        triggerButton.classList.remove('is-done');
+        if (label) label.textContent = 'Back up now';
+        if (icon) icon.setAttribute('href', '#i-cloud');
+      }, 1700);
+    }
+
+    showToast(profile, 'Backup JSON file downloaded.');
   }
 
   function handleImportFile(event) {
@@ -1917,206 +3295,174 @@
           `Import backup with ${dayCount} day${dayCount === 1 ? '' : 's'} of data? This will replace your current schedule data.`
         );
         if (!ok) {
-          dom.settingsBackupStatus.textContent = 'Import cancelled.';
+          showToast(profile, 'Import cancelled.');
           return;
         }
         state.data = normalized;
         saveData();
 
-        if (parsed.theme === 'light' || parsed.theme === 'dark') {
-          applyTheme(parsed.theme, true);
+        if (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'auto') {
+          setTheme(parsed.theme);
         }
         if (typeof parsed.model === 'string' && /^[a-zA-Z0-9._-]+$/.test(parsed.model.trim())) {
           state.model = parsed.model.trim();
           safeSetStorage(STORAGE_KEYS.model, state.model);
-          dom.settingsModel.value = state.model;
+        }
+        if (parsed.settings && typeof parsed.settings === 'object') {
+          state.settings = { ...state.settings, ...parsed.settings };
+          saveSettings();
+        }
+        if (parsed.goals && typeof parsed.goals === 'object' && Array.isArray(parsed.goals.milestones)) {
+          state.goals = { ...state.goals, ...parsed.goals };
+          saveGoalsState();
         }
 
         state.proposal = null;
         renderAll();
-        dom.settingsBackupStatus.textContent = `Imported ${dayCount} day${dayCount === 1 ? '' : 's'} successfully.`;
-        showToast('Backup imported successfully.', 'success');
+        showToast(profile, `Imported ${dayCount} day${dayCount === 1 ? '' : 's'} successfully.`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Invalid JSON backup file.';
-        dom.settingsBackupStatus.textContent = msg;
-        showToast(msg, 'error');
+        showToast(profile, msg);
       }
     };
     reader.onerror = () => {
-      dom.settingsBackupStatus.textContent = 'Could not read the selected file.';
+      showToast(profile, 'Could not read the selected file.');
     };
     reader.readAsText(file);
   }
 
-  /* ---------------------------------- */
-  /* PWA & Service Worker               */
-  /* ---------------------------------- */
-  function registerServiceWorker() {
-    if (!('serviceWorker' in navigator)) {
-      dom.pwaStatusText.textContent = 'Offline caching is not supported in this browser.';
-      return;
-    }
-    navigator.serviceWorker
-      .register('./sw.js', { scope: './' })
-      .then((reg) => {
-        if (reg.active) {
-          dom.pwaStatusText.textContent = 'Offline ready — app shell cached locally.';
-        } else {
-          dom.pwaStatusText.textContent = 'Preparing offline cache...';
-          reg.addEventListener('updatefound', () => {
-            const installing = reg.installing;
-            if (!installing) return;
-            installing.addEventListener('statechange', () => {
-              if (installing.state === 'activated') {
-                dom.pwaStatusText.textContent = 'Offline ready — app shell cached locally.';
-              }
-            });
-          });
-        }
-      })
-      .catch(() => {
-        dom.pwaStatusText.textContent = 'Offline cache could not be registered.';
-      });
-  }
+  /* ---------- Reviews & Feedback (Google Apps Script /exec Webhook) ---------- */
 
-  function setupInstallPrompt() {
-    window.addEventListener('beforeinstallprompt', (event) => {
-      event.preventDefault();
-      state.deferredInstallPrompt = event;
-      dom.btnInstallPwa.hidden = false;
-    });
-
-    window.addEventListener('appinstalled', () => {
-      state.deferredInstallPrompt = null;
-      dom.btnInstallPwa.hidden = true;
-      showToast('Daily Planner installed!', 'success');
-    });
-  }
-
-  async function triggerInstall() {
-    if (!state.deferredInstallPrompt) return;
-    state.deferredInstallPrompt.prompt();
-    await state.deferredInstallPrompt.userChoice;
-    state.deferredInstallPrompt = null;
-    dom.btnInstallPwa.hidden = true;
-  }
-
-  /* ---------------------------------- */
-  /* Reviews & Feedback                 */
-  /* ---------------------------------- */
   function getSelectedFeedbackRating() {
-    if (!dom.feedbackForm) return '';
-    const checked = dom.feedbackForm.querySelector('input[name="rating"]:checked');
+    const form = $('#feedbackForm', profile);
+    if (!form) return '';
+    const checked = form.querySelector('input[name="rating"]:checked');
     return checked ? checked.value : '';
   }
 
   function updateFeedbackStarsUI(ratingValue) {
-    if (!dom.feedbackStarRating || !dom.feedbackRatingText) return;
+    const starBox = $('#feedbackStarRating', profile);
+    const ratingText = $('#feedbackRatingText', profile);
+    if (!starBox || !ratingText) return;
     const num = Number(ratingValue);
     const valid = Number.isInteger(num) && num >= 1 && num <= 5;
-    const options = dom.feedbackStarRating.querySelectorAll('.star-option');
-    options.forEach((opt) => {
+    $$('.star-option', starBox).forEach((opt) => {
       const starNum = Number(opt.getAttribute('data-star'));
       opt.classList.toggle('is-filled', valid && starNum <= num);
     });
     if (valid) {
-      dom.feedbackRatingText.textContent = `${num} out of 5 star${num === 1 ? '' : 's'}`;
-      dom.feedbackRatingText.classList.add('has-value');
+      ratingText.textContent = `${num} out of 5 star${num === 1 ? '' : 's'}`;
+      ratingText.classList.add('has-value');
     } else {
-      dom.feedbackRatingText.textContent = 'Select a rating';
-      dom.feedbackRatingText.classList.remove('has-value');
+      ratingText.textContent = 'Select a rating';
+      ratingText.classList.remove('has-value');
     }
   }
 
   function updateFeedbackCharCount() {
-    if (!dom.feedbackReview || !dom.feedbackReviewCount) return;
-    const len = dom.feedbackReview.value.length;
-    dom.feedbackReviewCount.textContent = `${len} / ${FEEDBACK_REVIEW_MAX}`;
-    dom.feedbackReviewCount.classList.toggle('is-near-limit', len >= Math.floor(FEEDBACK_REVIEW_MAX * 0.9));
+    const reviewEl = $('#feedbackReview', profile);
+    const countEl = $('#feedbackReviewCount', profile);
+    if (!reviewEl || !countEl) return;
+    const len = reviewEl.value.length;
+    countEl.textContent = `${len} / ${FEEDBACK_REVIEW_MAX}`;
+    countEl.classList.toggle('is-near-limit', len >= Math.floor(FEEDBACK_REVIEW_MAX * 0.9));
   }
 
   function setFeedbackRatingError(message) {
-    if (!dom.feedbackRatingError || !dom.feedbackRatingFieldset || !dom.feedbackRating1) return;
+    const errEl = $('#feedbackRatingError', profile);
+    const fieldset = $('#feedbackRatingFieldset', profile);
+    const rating1 = $('#feedbackRating1', profile);
+    if (!errEl || !fieldset || !rating1) return;
     if (message) {
-      dom.feedbackRatingError.textContent = message;
-      dom.feedbackRatingError.hidden = false;
-      dom.feedbackRatingFieldset.setAttribute('aria-invalid', 'true');
-      dom.feedbackRating1.setAttribute('aria-invalid', 'true');
-      dom.feedbackRating1.setAttribute('aria-describedby', 'feedback-rating-error');
+      errEl.textContent = message;
+      errEl.hidden = false;
+      fieldset.setAttribute('aria-invalid', 'true');
+      rating1.setAttribute('aria-invalid', 'true');
+      rating1.setAttribute('aria-describedby', 'feedbackRatingError');
     } else {
-      dom.feedbackRatingError.textContent = '';
-      dom.feedbackRatingError.hidden = true;
-      dom.feedbackRatingFieldset.removeAttribute('aria-invalid');
-      dom.feedbackRating1.removeAttribute('aria-invalid');
-      dom.feedbackRating1.removeAttribute('aria-describedby');
+      errEl.textContent = '';
+      errEl.hidden = true;
+      fieldset.removeAttribute('aria-invalid');
+      rating1.removeAttribute('aria-invalid');
+      rating1.removeAttribute('aria-describedby');
     }
   }
 
   function clearFeedbackStatus() {
-    if (dom.feedbackSuccess) {
-      dom.feedbackSuccess.textContent = '';
-      dom.feedbackSuccess.hidden = true;
+    const okEl = $('#feedbackSuccess', profile);
+    const errEl = $('#feedbackError', profile);
+    if (okEl) {
+      okEl.textContent = '';
+      okEl.hidden = true;
     }
-    if (dom.feedbackError) {
-      dom.feedbackError.textContent = '';
-      dom.feedbackError.hidden = true;
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.hidden = true;
     }
   }
 
   function showFeedbackSuccess(message) {
     clearFeedbackStatus();
-    if (dom.feedbackSuccess) {
-      dom.feedbackSuccess.textContent = message;
-      dom.feedbackSuccess.hidden = false;
+    const okEl = $('#feedbackSuccess', profile);
+    if (okEl) {
+      okEl.textContent = message;
+      okEl.hidden = false;
     }
   }
 
   function showFeedbackError(message) {
     clearFeedbackStatus();
-    if (dom.feedbackError) {
-      dom.feedbackError.textContent = message;
-      dom.feedbackError.hidden = false;
+    const errEl = $('#feedbackError', profile);
+    if (errEl) {
+      errEl.textContent = message;
+      errEl.hidden = false;
     }
   }
 
   function setFeedbackSubmitting(isSubmitting) {
-    if (!dom.btnSubmitFeedback) return;
-    dom.btnSubmitFeedback.disabled = isSubmitting;
-    dom.btnSubmitFeedback.setAttribute('aria-busy', isSubmitting ? 'true' : 'false');
-    dom.btnSubmitFeedback.textContent = isSubmitting ? 'Sending...' : 'Submit feedback';
+    const btn = $('#btnSubmitFeedback', profile);
+    if (!btn) return;
+    btn.disabled = isSubmitting;
+    btn.setAttribute('aria-busy', isSubmitting ? 'true' : 'false');
+    btn.textContent = isSubmitting ? 'Sending…' : 'Submit feedback';
   }
 
   async function handleFeedbackSubmit(event) {
     event.preventDefault();
-    if (state.isSubmittingFeedback || !dom.feedbackForm) return;
+    const form = $('#feedbackForm', profile);
+    if (state.isSubmittingFeedback || !form) return;
 
     clearFeedbackStatus();
-
     const rating = getSelectedFeedbackRating();
     if (!/^[1-5]$/.test(rating)) {
       setFeedbackRatingError('Please select a rating from 1 to 5 stars.');
-      if (dom.feedbackRating1) dom.feedbackRating1.focus();
+      const r1 = $('#feedbackRating1', profile);
+      if (r1) r1.focus();
       return;
     }
     setFeedbackRatingError('');
 
-    const name = dom.feedbackName ? dom.feedbackName.value.trim() : '';
-    const review = dom.feedbackReview ? dom.feedbackReview.value.trim() : '';
-    const website = dom.feedbackWebsite ? dom.feedbackWebsite.value : '';
+    const nameEl = $('#feedbackName', profile);
+    const reviewEl = $('#feedbackReview', profile);
+    const websiteEl = $('#feedbackWebsite', profile);
+
+    const name = nameEl ? nameEl.value.trim() : '';
+    const review = reviewEl ? reviewEl.value.trim() : '';
+    const website = websiteEl ? websiteEl.value : '';
 
     if (name.length > FEEDBACK_NAME_MAX) {
       showFeedbackError(`Name must be ${FEEDBACK_NAME_MAX} characters or fewer.`);
-      if (dom.feedbackName) dom.feedbackName.focus();
+      if (nameEl) nameEl.focus();
       return;
     }
     if (review.length > FEEDBACK_REVIEW_MAX) {
       showFeedbackError(`Review or suggestion must be ${FEEDBACK_REVIEW_MAX} characters or fewer.`);
-      if (dom.feedbackReview) dom.feedbackReview.focus();
+      if (reviewEl) reviewEl.focus();
       return;
     }
 
     if (!navigator.onLine) {
-      showFeedbackError("You're offline right now. Your feedback wasn't sent — reconnect and try again. What you typed is still here.");
+      showFeedbackError("You're offline right now. Your feedback wasn't sent — reconnect and try again.");
       return;
     }
 
@@ -2155,26 +3501,26 @@
       if (data && data.ok === true) {
         const unchanged =
           getSelectedFeedbackRating() === rating &&
-          (dom.feedbackName ? dom.feedbackName.value.trim() : '') === name &&
-          (dom.feedbackReview ? dom.feedbackReview.value.trim() : '') === review;
+          (nameEl ? nameEl.value.trim() : '') === name &&
+          (reviewEl ? reviewEl.value.trim() : '') === review;
         if (unchanged) {
-          dom.feedbackForm.reset();
+          form.reset();
           updateFeedbackStarsUI('');
           updateFeedbackCharCount();
         }
         setFeedbackRatingError('');
         showFeedbackSuccess('Thank you! Your feedback has been submitted.');
-        showToast('Thank you for your feedback!', 'success');
+        showToast(profile, 'Thank you for your feedback!');
       } else {
         showFeedbackError("We couldn't submit your feedback right now. Please try again in a moment.");
       }
     } catch (err) {
       if (err && err.name === 'AbortError') {
-        showFeedbackError('Submitting your feedback took too long. Please try again — what you typed is still here.');
+        showFeedbackError('Submitting your feedback took too long. Please try again.');
       } else if (!navigator.onLine) {
-        showFeedbackError("You're offline right now. Your feedback wasn't sent — reconnect and try again. What you typed is still here.");
+        showFeedbackError("You're offline right now. Your feedback wasn't sent — reconnect and try again.");
       } else {
-        showFeedbackError("Couldn't reach the feedback service. Please check your connection and try again — what you typed is still here.");
+        showFeedbackError("Couldn't reach the feedback service. Please check your connection and try again.");
       }
     } finally {
       window.clearTimeout(timer);
@@ -2183,161 +3529,550 @@
     }
   }
 
-  /* ---------------------------------- */
-  /* Navigation Helpers                 */
-  /* ---------------------------------- */
-  function jumpToCurrentHour(smooth = true) {
-    const h = new Date().getHours();
-    const row = document.getElementById(`hour-row-${h}`);
-    if (row) {
-      row.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  /* ==========================================================================
+     Theme (synced between adp-theme and v1 ai_planner_theme)
+     ========================================================================== */
+
+  const root = document.documentElement;
+  const themeToggle = $('#themeToggle');
+  const themeLabel = $('#themeToggleLabel');
+  const themeMeta = $('meta[name="theme-color"]');
+  const themeSegButtons = $$('.theme-seg button');
+  const systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const THEME_PREFS = ['light', 'dark', 'auto'];
+
+  let themePref = THEME_PREFS.includes(root.dataset.themePref) ? root.dataset.themePref : 'auto';
+
+  function resolveTheme(pref) {
+    if (pref === 'auto') return systemDark && systemDark.matches ? 'dark' : 'light';
+    return pref;
+  }
+
+  function paintTheme(pref) {
+    themePref = pref;
+    const resolved = resolveTheme(pref);
+    const dark = resolved === 'dark';
+    root.dataset.theme = resolved;
+    root.dataset.themePref = pref;
+    if (themeLabel) themeLabel.textContent = dark ? 'Light' : 'Dark';
+    if (themeToggle) themeToggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    if (themeMeta) themeMeta.setAttribute('content', dark ? '#07070A' : '#ECECF2');
+    themeSegButtons.forEach((button) => {
+      const active = (button.dataset.theme || '').toLowerCase() === pref;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function setTheme(pref) {
+    if (!THEME_PREFS.includes(pref)) return;
+    if (!reduceMotion) {
+      root.classList.add('theme-anim');
+      window.setTimeout(() => root.classList.remove('theme-anim'), 420);
+    }
+    paintTheme(pref);
+    const resolved = resolveTheme(pref);
+    safeSetStorage(STORAGE_KEYS.adpTheme, pref);
+    safeSetStorage(STORAGE_KEYS.theme, resolved);
+  }
+
+  /* ==========================================================================
+     PWA & Service Worker (relative ./ paths for GitHub Pages)
+     ========================================================================== */
+
+  function setPwaSyncText(text) {
+    const line = $('#pwaSyncLine', profile);
+    if (!line) return;
+    const span = $('span:not(.sync-dot)', line);
+    if (span) span.textContent = text;
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) {
+      setPwaSyncText('Saved on this device · Local only');
+      return;
+    }
+    navigator.serviceWorker
+      .register('./sw.js', { scope: './' })
+      .then((reg) => {
+        if (reg.active) {
+          setPwaSyncText('Saved on this device · Offline ready');
+        } else {
+          setPwaSyncText('Preparing offline cache…');
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'activated') {
+                setPwaSyncText('Saved on this device · Offline ready');
+              }
+            });
+          });
+        }
+      })
+      .catch(() => {
+        setPwaSyncText('Saved on this device');
+      });
+  }
+
+  function setupInstallPrompt() {
+    const installRow = $('#installPwaRow', profile);
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      state.deferredInstallPrompt = event;
+      if (installRow) installRow.hidden = false;
+    });
+
+    window.addEventListener('appinstalled', () => {
+      state.deferredInstallPrompt = null;
+      if (installRow) installRow.hidden = true;
+      showToast(profile, 'Daily Planner installed!');
+    });
+
+    if (installRow) {
+      installRow.addEventListener('click', async () => {
+        if (!state.deferredInstallPrompt) return;
+        state.deferredInstallPrompt.prompt();
+        await state.deferredInstallPrompt.userChoice;
+        state.deferredInstallPrompt = null;
+        installRow.hidden = true;
+      });
     }
   }
 
-  /* ---------------------------------- */
-  /* Initialization & Event Wiring      */
-  /* ---------------------------------- */
-  function cacheDom() {
-    const ids = [
-      'header-mode-subtitle', 'btn-theme-toggle', 'btn-open-settings',
-      'active-date-label', 'active-date-key', 'btn-carry-over',
-      'progress-stats', 'progress-bar-wrap', 'progress-fill',
-      'priorities-count', 'priorities-list', 'priority-add-form', 'priority-input',
-      'ai-mode-badge', 'ai-mode-hint', 'ai-prompt-input', 'btn-mic', 'btn-mic-label',
-      'btn-generate-plan', 'btn-generate-label', 'voice-status', 'ai-error',
-      'proposal-panel', 'proposal-target-label', 'proposal-mode-badge',
-      'proposal-priorities-list', 'proposal-priority-conflict', 'proposal-tasks-list',
-      'proposal-modify-input', 'btn-modify-proposal', 'btn-approve-proposal', 'btn-discard-proposal',
-      'btn-jump-now', 'hours-list',
-      'feedback-form', 'feedback-rating-fieldset', 'feedback-star-rating',
-      'feedback-rating-text', 'feedback-rating-error',
-      'feedback-name', 'feedback-review', 'feedback-review-count', 'feedback-website',
-      'btn-submit-feedback', 'feedback-success', 'feedback-error',
-      'task-dialog', 'task-dialog-title', 'task-form', 'btn-close-task-dialog',
-      'task-title-input', 'task-start-input', 'task-duration-input', 'task-category-input',
-      'task-done-row', 'task-done-input', 'task-form-error', 'btn-delete-task', 'btn-cancel-task',
-      'settings-dialog', 'btn-close-settings-dialog',
-      'settings-model', 'btn-save-model', 'btn-reset-model',
-      'btn-theme-dark', 'btn-theme-light',
-      'btn-export-json', 'btn-import-json', 'import-file-input', 'settings-backup-status',
-      'pwa-status-text', 'btn-install-pwa', 'toast-region'
-    ];
-    for (const id of ids) {
-      const camel = id.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-      dom[camel] = document.getElementById(id);
-    }
-    dom.feedbackRating1 = document.getElementById('feedback-rating-1');
+  /* ==========================================================================
+     Master Render & Event Wiring
+     ========================================================================== */
+
+  function renderAll() {
+    renderHome();
+    renderSchedule();
+    renderLiveAI();
+    renderGoals();
+    renderProfile();
   }
 
   function bindEvents() {
-    dom.btnThemeToggle.addEventListener('click', () => {
-      applyTheme(state.theme === 'dark' ? 'light' : 'dark', true);
+    // Generic board navigation & toast triggers
+    document.addEventListener('click', (event) => {
+      const origin = event.target.closest('[data-goto]');
+      if (origin) goTo(origin.dataset.goto, origin);
     });
-    dom.btnThemeDark.addEventListener('click', () => applyTheme('dark', true));
-    dom.btnThemeLight.addEventListener('click', () => applyTheme('light', true));
 
-    document.querySelectorAll('[data-day-offset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.dayOffset = Number(btn.getAttribute('data-day-offset'));
-        state.editingPriorityId = null;
-        renderDateBar();
-        renderProgress();
-        renderPriorities();
-        renderSchedule();
+    document.addEventListener('click', (event) => {
+      const origin = event.target.closest('[data-toast]');
+      if (!origin) return;
+      showToast(origin.closest('.phone'), origin.dataset.toast);
+    });
+
+    // Generic switches
+    $$('.switch').forEach((control) => {
+      control.addEventListener('click', () => {
+        const next = control.getAttribute('aria-checked') !== 'true';
+        control.setAttribute('aria-checked', String(next));
+        control.classList.toggle('is-on', next);
+        const handler = switchHandlers.get(control);
+        if (handler) handler(next);
       });
     });
 
-    dom.btnCarryOver.addEventListener('click', carryOverUnfinished);
-    dom.btnJumpNow.addEventListener('click', () => jumpToCurrentHour(true));
+    bindInPhoneModals();
 
-    dom.priorityAddForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      addPriority(dom.priorityInput.value);
-      dom.priorityInput.value = '';
-    });
+    // 01 · Home events
+    if (home) {
+      const carryBtn = $('#carryBtn', home);
+      if (carryBtn) carryBtn.addEventListener('click', carryOverUnfinished);
 
-    dom.btnMic.addEventListener('click', toggleVoiceInput);
-    dom.btnGeneratePlan.addEventListener('click', () => handleGeneratePlan(''));
+      const prioAddBtn = $('#prioAddBtn', home);
+      if (prioAddBtn) prioAddBtn.addEventListener('click', () => openPriorityModal(null));
 
-    dom.btnModifyProposal.addEventListener('click', () => {
-      const instruction = dom.proposalModifyInput.value.trim();
-      if (!instruction) {
-        showToast('Enter a modification instruction first.', 'warning');
-        dom.proposalModifyInput.focus();
-        return;
+      const priorityForm = $('#priorityForm', home);
+      if (priorityForm) priorityForm.addEventListener('submit', handleSavePriority);
+
+      const priorityDeleteBtn = $('#priorityDeleteBtn', home);
+      if (priorityDeleteBtn) {
+        priorityDeleteBtn.addEventListener('click', () => {
+          if (state.editingPriorityId) {
+            const id = state.editingPriorityId;
+            state.editingPriorityId = null;
+            closeInPhoneModal(priorityModal);
+            deletePriority(id);
+          }
+        });
       }
-      handleGeneratePlan(instruction);
-    });
-    dom.btnApproveProposal.addEventListener('click', approveProposal);
-    dom.btnDiscardProposal.addEventListener('click', discardProposal);
 
-    // Reviews & Feedback
-    if (dom.feedbackForm) {
-      dom.feedbackForm.addEventListener('submit', handleFeedbackSubmit);
-      dom.feedbackForm.querySelectorAll('input[name="rating"]').forEach((radio) => {
-        radio.addEventListener('change', () => {
-          updateFeedbackStarsUI(radio.value);
-          setFeedbackRatingError('');
-          clearFeedbackStatus();
+      const searchBtn = $('#homeSearchBtn', home);
+      const searchInput = $('#homeSearchInput', home);
+      const searchForm = $('#homeSearchForm', home);
+      if (searchBtn) {
+        searchBtn.addEventListener('click', () => {
+          if (searchInput) searchInput.value = '';
+          renderSearchResults('');
+          openInPhoneModal(homeSearchModal, searchInput);
+        });
+      }
+      if (searchInput) {
+        searchInput.addEventListener('input', () => renderSearchResults(searchInput.value));
+      }
+      if (searchForm) {
+        searchForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          renderSearchResults(searchInput ? searchInput.value : '');
+        });
+      }
+
+      $$('[data-cat-jump]', home).forEach((tile) => {
+        tile.addEventListener('click', () => {
+          state.activeFilter = tile.dataset.catJump || 'all';
+          renderSchedule();
+          goTo('screen-schedule');
         });
       });
     }
-    if (dom.feedbackName) {
-      dom.feedbackName.addEventListener('input', () => {
-        if (dom.feedbackError && !dom.feedbackError.hidden) clearFeedbackStatus();
-      });
-    }
-    if (dom.feedbackReview) {
-      dom.feedbackReview.addEventListener('input', () => {
-        updateFeedbackCharCount();
-        if (dom.feedbackError && !dom.feedbackError.hidden) clearFeedbackStatus();
-      });
-    }
 
-    // Task dialog
-    dom.taskForm.addEventListener('submit', handleSaveTask);
-    dom.btnCloseTaskDialog.addEventListener('click', closeTaskDialog);
-    dom.btnCancelTask.addEventListener('click', closeTaskDialog);
-    dom.btnDeleteTask.addEventListener('click', () => {
-      if (state.editingTaskId) {
-        const id = state.editingTaskId;
-        closeTaskDialog();
-        deleteTask(id);
+    // 02 · Schedule events
+    if (schedule) {
+      const jumpNow = $('#jumpNow', schedule);
+      if (jumpNow) jumpNow.addEventListener('click', () => alignNow(true));
+
+      $$('.filter-row .chip', schedule).forEach((button) => {
+        button.addEventListener('click', () => {
+          state.activeFilter = button.dataset.filter || 'all';
+          renderSchedule();
+        });
+      });
+
+      const taskForm = $('#taskForm', schedule);
+      if (taskForm) taskForm.addEventListener('submit', handleSaveTask);
+
+      const taskDeleteBtn = $('#taskDeleteBtn', schedule);
+      if (taskDeleteBtn) {
+        taskDeleteBtn.addEventListener('click', () => {
+          if (state.editingTaskId) {
+            const id = state.editingTaskId;
+            state.editingTaskId = null;
+            closeInPhoneModal(taskModal);
+            deleteTask(id);
+          }
+        });
       }
-    });
-    dom.taskDialog.addEventListener('click', (e) => {
-      if (e.target === dom.taskDialog) closeTaskDialog();
-    });
+    }
 
-    // Settings dialog
-    dom.btnOpenSettings.addEventListener('click', openSettingsDialog);
-    dom.btnCloseSettingsDialog.addEventListener('click', closeSettingsDialog);
-    dom.settingsDialog.addEventListener('click', (e) => {
-      if (e.target === dom.settingsDialog) closeSettingsDialog();
-    });
+    // 03 · Live AI events
+    if (live) {
+      $$('.fw-pill', live).forEach((button) => {
+        button.addEventListener('click', () => {
+          state.settings.framework = button.dataset.fw || 'freeform';
+          saveSettings();
+          renderLiveAI();
+        });
+      });
 
-    dom.btnSaveModel.addEventListener('click', handleSaveModel);
-    dom.btnResetModel.addEventListener('click', () => {
-      state.model = DEFAULT_MODEL;
-      dom.settingsModel.value = DEFAULT_MODEL;
-      safeSetStorage(STORAGE_KEYS.model, DEFAULT_MODEL);
-      renderHeaderAndMode();
-      showToast(`Model reset to ${DEFAULT_MODEL}.`, 'info');
-    });
+      const saveGoalsBtn = $('#saveGoals', live);
+      if (saveGoalsBtn) {
+        saveGoalsBtn.addEventListener('click', () => {
+          const nextSaved = !state.goals.savedFromLive;
+          state.goals.savedFromLive = nextSaved;
+          if (nextSaved && state.proposal && state.proposal.top3Priorities.length > 0) {
+            state.proposal.top3Priorities.forEach((p) => {
+              const exists = state.goals.todayTasks.some((t) => t.title.toLowerCase() === p.text.toLowerCase());
+              if (!exists) {
+                state.goals.todayTasks.push({
+                  id: makeId('gt'),
+                  title: p.text,
+                  category: 'Work',
+                  durationMinutes: 45,
+                  checked: true
+                });
+              }
+            });
+          }
+          saveGoalsState();
+          renderLiveAI();
+          renderGoals();
+          showToast(
+            live,
+            nextSaved
+              ? `Goals saved to ${state.goals.title}.`
+              : 'Removed from Yearly Goals.'
+          );
+        });
+      }
 
-    dom.btnExportJson.addEventListener('click', handleExportJson);
-    dom.btnImportJson.addEventListener('click', () => dom.importFileInput.click());
-    dom.importFileInput.addEventListener('change', handleImportFile);
-    dom.btnInstallPwa.addEventListener('click', triggerInstall);
+      // Toggle starter sample draft cards before first AI generation
+      const draftList = $('#draftList', live);
+      if (draftList) {
+        draftList.addEventListener('click', (event) => {
+          if (state.proposal) return; // Handled directly by generated buttons
+          const card = event.target.closest('.draft-card');
+          if (!card) return;
+          const included = !card.classList.contains('is-on');
+          card.classList.toggle('is-on', included);
+          card.setAttribute('aria-pressed', String(included));
+          resetApplyButton();
+        });
+      }
+
+      const applyButton = $('#applyDrafts', live);
+      if (applyButton) applyButton.addEventListener('click', approveProposal);
+
+      const aiGenerate = $('#aiGenerate', live);
+      const aiInput = $('#aiInput', live);
+      const aiMic = $('#aiMic', live);
+      const aiPlus = $('#aiPlus', live);
+
+      if (aiGenerate) aiGenerate.addEventListener('click', handleGeneratePlan);
+      if (aiInput) {
+        aiInput.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter') return;
+          if (event.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          handleGeneratePlan();
+        });
+      }
+      if (aiPlus && aiInput) {
+        aiPlus.addEventListener('click', () => {
+          aiInput.focus();
+          if (state.proposal) {
+            showToast(live, 'Type a change to refine the current AI draft.');
+          }
+        });
+      }
+      if (aiMic) aiMic.addEventListener('click', toggleVoiceInput);
+    }
+
+    // 04 · Future booking sheet
+    initFutureBooking();
+
+    // 05 · Yearly goals events
+    if (goalsScreen) {
+      $$('[data-acc]', goalsScreen).forEach((accordion) => {
+        const head = $('.acc-head', accordion);
+        const body = $('.acc-body', accordion);
+        if (!head || !body) return;
+        head.addEventListener('click', () => {
+          const next = head.getAttribute('aria-expanded') !== 'true';
+          head.setAttribute('aria-expanded', String(next));
+          accordion.classList.toggle('is-open', next);
+          body.hidden = !next;
+        });
+      });
+
+      const pushBtn = $('#pushBtn', goalsScreen);
+      if (pushBtn) pushBtn.addEventListener('click', handlePushGoalsToSchedule);
+    }
+
+    // 06 · Profile & Settings events
+    if (profile) {
+      const backupBtn = $('#backupBtn', profile);
+      if (backupBtn) backupBtn.addEventListener('click', () => handleExportJson(backupBtn));
+
+      const saveBackup = $('#saveBackup', profile);
+      if (saveBackup) saveBackup.addEventListener('click', () => handleExportJson());
+
+      const restoreBackup = $('#restoreBackup', profile);
+      const importInput = $('#importFileInput', profile);
+      if (restoreBackup && importInput) {
+        restoreBackup.addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', handleImportFile);
+      }
+
+      const spacingRow = $('#spacingRow', profile);
+      if (spacingRow) {
+        spacingRow.addEventListener('click', () => {
+          state.settings.timelineSpacing = state.settings.timelineSpacing === 'Airy' ? 'Compact' : 'Airy';
+          saveSettings();
+          renderProfile();
+          renderSchedule();
+          showToast(profile, `Timeline spacing set to ${state.settings.timelineSpacing}.`);
+        });
+      }
+
+      // Reminder switches
+      const bindReminder = (id, key, label) => {
+        const sw = $(id, profile);
+        if (!sw) return;
+        switchHandlers.set(sw, (on) => {
+          state.settings.reminders[key] = on;
+          saveSettings();
+          showToast(profile, `${label} ${on ? 'enabled' : 'paused'}.`);
+        });
+      };
+      bindReminder('#remPlanReady', 'planReady', 'Morning plan alert');
+      bindReminder('#remNudges', 'nudges', 'Time-block nudges');
+      bindReminder('#remEvening', 'eveningReset', 'Evening reset');
+
+      // Profile edit modal
+      const profileEditModal = $('#profileEditModal', profile);
+      const openProfileEdit = () => {
+        const nameIn = $('#profileNameInput', profile);
+        const modelIn = $('#profileModelInput', profile);
+        if (nameIn) nameIn.value = state.settings.userName;
+        if (modelIn) modelIn.value = state.model;
+        openInPhoneModal(profileEditModal, nameIn);
+      };
+      const editIconBtn = $('#editProfileIconBtn', profile);
+      const editBtn = $('#editProfileBtn', profile);
+      if (editIconBtn) editIconBtn.addEventListener('click', openProfileEdit);
+      if (editBtn) editBtn.addEventListener('click', openProfileEdit);
+
+      const profileEditForm = $('#profileEditForm', profile);
+      if (profileEditForm) {
+        profileEditForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const nameIn = $('#profileNameInput', profile);
+          const modelIn = $('#profileModelInput', profile);
+          const nextName = nameIn ? nameIn.value.trim().slice(0, 40) : '';
+          const nextModel = modelIn ? modelIn.value.trim() : '';
+          if (nextName) state.settings.userName = nextName;
+          if (nextModel && /^[a-zA-Z0-9._-]+$/.test(nextModel)) {
+            state.model = nextModel;
+            safeSetStorage(STORAGE_KEYS.model, state.model);
+          }
+          saveSettings();
+          closeInPhoneModal(profileEditModal);
+          renderAll();
+          showToast(profile, 'Profile & AI settings saved.');
+        });
+      }
+
+      const resetModelBtn = $('#profileModelResetBtn', profile);
+      if (resetModelBtn) {
+        resetModelBtn.addEventListener('click', () => {
+          state.model = DEFAULT_MODEL;
+          safeSetStorage(STORAGE_KEYS.model, DEFAULT_MODEL);
+          const modelIn = $('#profileModelInput', profile);
+          if (modelIn) modelIn.value = DEFAULT_MODEL;
+          renderProfile();
+          showToast(profile, `Model reset to ${DEFAULT_MODEL}.`);
+        });
+      }
+
+      // Analytics, Achievements, Reviews & Feedback modals
+      const openAnalyticsBtn = $('#openAnalyticsBtn', profile);
+      if (openAnalyticsBtn) openAnalyticsBtn.addEventListener('click', openAnalyticsModal);
+
+      const openAchievementsBtn = $('#openAchievementsBtn', profile);
+      if (openAchievementsBtn) openAchievementsBtn.addEventListener('click', openAchievementsModal);
+
+      const feedbackModal = $('#feedbackModal', profile);
+      const openFeedbackBtn = $('#openFeedbackBtn', profile);
+      if (openFeedbackBtn && feedbackModal) {
+        openFeedbackBtn.addEventListener('click', () => {
+          clearFeedbackStatus();
+          setFeedbackRatingError('');
+          updateFeedbackStarsUI(getSelectedFeedbackRating());
+          updateFeedbackCharCount();
+          openInPhoneModal(feedbackModal, $('#feedbackRating1', profile));
+        });
+      }
+
+      const feedbackForm = $('#feedbackForm', profile);
+      if (feedbackForm) {
+        feedbackForm.addEventListener('submit', handleFeedbackSubmit);
+        $$('input[name="rating"]', feedbackForm).forEach((radio) => {
+          radio.addEventListener('change', () => {
+            updateFeedbackStarsUI(radio.value);
+            setFeedbackRatingError('');
+            clearFeedbackStatus();
+          });
+        });
+      }
+      const feedbackName = $('#feedbackName', profile);
+      if (feedbackName) {
+        feedbackName.addEventListener('input', () => {
+          const errEl = $('#feedbackError', profile);
+          if (errEl && !errEl.hidden) clearFeedbackStatus();
+        });
+      }
+      const feedbackReview = $('#feedbackReview', profile);
+      if (feedbackReview) {
+        feedbackReview.addEventListener('input', () => {
+          updateFeedbackCharCount();
+          const errEl = $('#feedbackError', profile);
+          if (errEl && !errEl.hidden) clearFeedbackStatus();
+        });
+      }
+
+      // Clear Data modal
+      const clearModal = $('#clearModal', profile);
+      const clearBtn = $('#clearData', profile);
+      const clearConfirm = $('#clearConfirm', profile);
+      const clearCancel = $('#clearCancel', profile);
+      if (clearBtn && clearModal) {
+        clearBtn.addEventListener('click', () => openInPhoneModal(clearModal, clearCancel));
+      }
+      if (clearConfirm && clearModal) {
+        clearConfirm.addEventListener('click', () => {
+          state.data = { version: 1, days: {} };
+          state.proposal = null;
+          try {
+            window.localStorage.removeItem(STORAGE_KEYS.data);
+          } catch {
+            // Ignore storage removal error.
+          }
+          closeInPhoneModal(clearModal);
+          renderAll();
+          showToast(profile, 'Device schedule data cleared.');
+        });
+      }
+    }
+
+    // Theme controls
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+      });
+    }
+    themeSegButtons.forEach((button) => {
+      button.addEventListener('click', () => setTheme((button.dataset.theme || '').toLowerCase()));
+    });
+    if (systemDark) {
+      const handleSystemChange = () => {
+        if (themePref === 'auto') paintTheme('auto');
+      };
+      if (typeof systemDark.addEventListener === 'function') systemDark.addEventListener('change', handleSystemChange);
+      else if (typeof systemDark.addListener === 'function') systemDark.addListener(handleSystemChange);
+    }
+
+    // Online / Offline listeners
+    window.addEventListener('online', () => renderLiveAI());
+    window.addEventListener('offline', () => renderLiveAI());
   }
 
+  /* ==========================================================================
+     Bootstrap
+     ========================================================================== */
+
   function init() {
-    cacheDom();
     loadState();
+    paintTheme(themePref);
     bindEvents();
+    updateStatusbarClock();
     renderAll();
-    updateFeedbackStarsUI(getSelectedFeedbackRating());
-    updateFeedbackCharCount();
+    fitPhones();
+
+    window.addEventListener('resize', fitPhones);
+    window.addEventListener('load', fitPhones);
+    if ('ResizeObserver' in window) {
+      const observer = new ResizeObserver(fitPhones);
+      $$('.screen-card').forEach((card) => observer.observe(card));
+    }
+
+    const initialAlign = () => {
+      if (!state.scheduleAligned) alignNow(false);
+    };
+    requestAnimationFrame(() => setTimeout(initialAlign, 40));
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => setTimeout(initialAlign, 20));
+    }
+    window.addEventListener('load', () => setTimeout(initialAlign, 20));
+
+    window.setInterval(() => {
+      updateStatusbarClock();
+      renderSchedule();
+    }, 60000);
+
     setupInstallPrompt();
     registerServiceWorker();
   }
