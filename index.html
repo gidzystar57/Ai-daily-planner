@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AI Daily Planner</title>
-<meta name="description" content="Mobile-first, offline-capable AI Daily Planner PWA with Top 3 Priorities, 24-hour schedule, Live AI co-planning, future booking, and yearly goal cascade.">
+<meta name="description" content="Mobile-first, offline-capable AI Daily Planner PWA with Top 3 Priorities, 24-hour schedule, Stratum AI co-planning, future booking, and yearly goal cascade.">
 <meta name="theme-color" content="#F8F8FB">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -71,6 +71,11 @@
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.8 5.2 13.6h5.9l-.9 7.6L18.8 10.3h-6z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.6V5M12 19v2.4M2.6 12H5M19 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.4 14.4A8.7 8.7 0 0 1 9.6 3.6a8.7 8.7 0 1 0 10.8 10.8z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M4 17.5h16l1-9.5-5 3.6L12 5.5 8 11.6 3 8l1 9.5z"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M9.4 9.5a2.7 2.7 0 0 1 5.1 1c0 1.8-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.2" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m0 0-5.5 5.5M12 5l5.5 5.5"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3.2c.6 3.2-2.2 4.9-2.2 7.4 0 1.3.9 2.2 2.1 2.2 1.4 0 2.3-1.2 2.1-2.8 2.4 1.4 3.8 3.6 3.8 6.1A5.8 5.8 0 0 1 6.2 16.1c0-3.8 2.8-6.2 5.8-12.9z"/></symbol>
 </svg>
 
 <div class="app-shell" id="appShell">
@@ -80,8 +85,8 @@
     <div class="sidebar-brand">
       <span class="sidebar-mark" aria-hidden="true"><svg class="ic ic-sm"><use href="#i-sparkle"/></svg></span>
       <div class="sidebar-brand-copy">
-        <span class="sidebar-title">Daily Planner</span>
-        <span class="sidebar-sub">AI · Offline-ready</span>
+        <span class="sidebar-title">Stratum AI</span>
+        <span class="sidebar-sub">Daily Planner · Offline-ready</span>
       </div>
     </div>
 
@@ -93,19 +98,19 @@
         <svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>Schedule</span>
       </button>
       <button class="side-nav-btn" type="button" data-view="view-live-ai">
-        <svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Live AI</span>
+        <svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Stratum AI</span>
       </button>
       <button class="side-nav-btn" type="button" data-view="view-goals">
         <svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Yearly Goals</span>
       </button>
       <button class="side-nav-btn" type="button" data-view="view-profile">
-        <svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span>Profile &amp; Settings</span>
+        <svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span>Profile</span>
       </button>
     </nav>
 
     <div class="sidebar-footer">
       <button class="sidebar-book-btn" id="sidebarBookBtn" type="button" aria-haspopup="dialog" aria-controls="bookingSheet">
-        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-plus"/></svg><span>Book Future Day</span>
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar-plus"/></svg><span>Book a Future Date</span>
       </button>
       <button class="sidebar-theme-btn" id="sidebarThemeToggle" type="button" aria-label="Switch theme">
         <svg class="ic ic-sm t-sun" aria-hidden="true"><use href="#i-sun"/></svg>
@@ -126,36 +131,22 @@
           </button>
           <div class="home-greet">
             <h1 id="homeGreeting">Hello, Gideon</h1>
-            <div class="home-date" id="homeDate">Today</div>
+            <div class="home-date" id="homeDate">Sat, 2 Jan 2027</div>
           </div>
           <div class="home-head-actions">
-            <button class="icon-btn home-theme-btn" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Toggle theme">
-              <svg class="ic t-sun" aria-hidden="true"><use href="#i-sun"/></svg>
-              <svg class="ic t-moon" aria-hidden="true"><use href="#i-moon"/></svg>
-            </button>
             <button class="icon-btn home-search" id="homeSearchBtn" type="button" aria-label="Search tasks, notes and goals">
               <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
             </button>
           </div>
         </header>
 
-        <div class="week-strip" id="weekStrip" role="group" aria-label="Current week">
-          <button class="day" type="button"><span class="dow">M</span><span class="dom">1</span></button>
-          <button class="day" type="button"><span class="dow">T</span><span class="dom">2</span></button>
-          <button class="day" type="button"><span class="dow">W</span><span class="dom">3</span></button>
-          <button class="day is-today" type="button" aria-current="date"><span class="dow">T</span><span class="dom">4</span></button>
-          <button class="day" type="button"><span class="dow">F</span><span class="dom">5</span></button>
-          <button class="day" type="button"><span class="dow">S</span><span class="dom">6</span></button>
-          <button class="day" type="button"><span class="dow">S</span><span class="dom">7</span></button>
-        </div>
-
-        <section class="ready-banner" aria-label="Daily Plan Ready — Let AI arrange your day">
+        <section class="ready-banner" aria-label="Daily Plan Ready — Let Stratum AI arrange your day">
           <h2 class="ready-title">Daily Plan Ready <span>— Let AI arrange<br>your day</span></h2>
           <img class="ready-art" src="./assets/hero-art.png" alt="" width="440" height="440" aria-hidden="true" decoding="async">
           <div class="ready-actions">
             <button class="ready-btn ready-btn--ai" type="button" data-view="view-live-ai">
               <svg class="ic ic-xs" aria-hidden="true"><use href="#i-sparkle"/></svg>
-              <span>Open Live AI</span>
+              <span>Open Stratum AI</span>
             </button>
             <button class="ready-btn" id="carryBtn" type="button">
               <svg class="ic ic-xs" aria-hidden="true"><use href="#i-restore"/></svg>
@@ -163,6 +154,16 @@
             </button>
           </div>
         </section>
+
+        <div class="week-strip" id="weekStrip" role="group" aria-label="7-day date strip">
+          <button class="day" type="button"><span class="dow">W</span><span class="dom">30</span></button>
+          <button class="day" type="button"><span class="dow">T</span><span class="dom">31</span></button>
+          <button class="day" type="button"><span class="dow">F</span><span class="dom">1</span></button>
+          <button class="day is-selected is-today" type="button" aria-current="date"><span class="dow">S</span><span class="dom">2</span></button>
+          <button class="day" type="button"><span class="dow">S</span><span class="dom">3</span></button>
+          <button class="day" type="button"><span class="dow">M</span><span class="dom">4</span></button>
+          <button class="day" type="button"><span class="dow">T</span><span class="dom">5</span></button>
+        </div>
 
         <div class="bento">
           <section class="card priorities" aria-labelledby="prioTitle">
@@ -199,6 +200,27 @@
             </section>
           </div>
         </div>
+
+        <!-- Compact Horizontal Yearly / Monthly Goals Overview Card -->
+        <section class="card home-goals-card" id="homeGoalsCard" aria-labelledby="homeGoalsTitle">
+          <div class="home-goals-top">
+            <div class="home-goals-copy">
+              <div class="home-goals-eyebrow">
+                <span class="mini-label" id="homeGoalsYearLabel">2027 Vision · Yearly Goal</span>
+                <span class="status-pill home-goals-status"><i aria-hidden="true"></i>On track</span>
+              </div>
+              <h2 class="home-goals-title" id="homeGoalsTitle">Launch AI Planner v1</h2>
+            </div>
+            <button class="home-goals-link" type="button" data-view="view-goals" aria-label="Open Yearly Goals">
+              <span class="home-goals-pct" id="homeGoalsPct">62<span>%</span></span>
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+            </button>
+          </div>
+          <div class="bar home-goals-bar" id="homeGoalsBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Yearly goal progress">
+            <span class="bar-fill" id="homeGoalsBarFill"></span>
+          </div>
+          <div class="home-goals-milestones no-scrollbar" id="homeGoalsMilestones" aria-label="Monthly milestones"></div>
+        </section>
       </div>
     </section>
 
@@ -211,7 +233,7 @@
             <h1 id="schedTitle">Today&apos;s Schedule</h1>
           </div>
           <div class="sched-head-actions">
-            <button class="icon-btn" type="button" data-view="view-live-ai" aria-label="Plan with Live AI" title="Live AI">
+            <button class="icon-btn" type="button" data-view="view-live-ai" aria-label="Plan with Stratum AI" title="Stratum AI">
               <svg class="ic ic-sm" aria-hidden="true"><use href="#i-sparkle"/></svg>
             </button>
             <button class="jump-btn" id="jumpNow" type="button">
@@ -233,8 +255,8 @@
       </div>
     </section>
 
-    <!-- VIEW 03 · LIVE AI -->
-    <section class="app-view live-screen" id="view-live-ai" aria-label="Live AI" hidden>
+    <!-- VIEW 03 · STRATUM AI -->
+    <section class="app-view live-screen" id="view-live-ai" aria-label="Stratum AI" hidden>
       <div class="live-top">
         <div class="head-row">
           <div class="head-left-group">
@@ -243,10 +265,16 @@
             </button>
             <div class="head-copy">
               <div class="eyebrow" id="liveEyebrow">Co-planning · Today</div>
-              <h1>Live AI</h1>
+              <h1>Stratum AI</h1>
             </div>
           </div>
-          <span class="live-pill" id="livePill"><span class="pulse-dot" aria-hidden="true"></span><span id="livePillText">Live</span></span>
+          <div class="live-head-actions">
+            <button class="live-future-btn" id="liveBookFutureBtn" type="button" aria-haspopup="dialog" aria-controls="bookingSheet">
+              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-calendar-plus"/></svg>
+              <span>Book a future date</span>
+            </button>
+            <span class="live-pill" id="livePill"><span class="pulse-dot" aria-hidden="true"></span><span id="livePillText">Online</span></span>
+          </div>
         </div>
 
         <div class="fw-row no-scrollbar" role="group" aria-label="Planning framework">
@@ -259,7 +287,13 @@
       </div>
 
       <div class="live-chat no-scrollbar" id="liveChat">
-        <div class="user-bubble" id="liveUserBubble">Turn this keynote into a calm, realistic day. Protect my morning focus.</div>
+        <div class="chat-thread" id="liveChatThread" aria-live="polite">
+          <div class="ai-bubble">
+            <div class="ai-bubble-head"><svg class="ic ic-xs" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Stratum AI</span></div>
+            <p>Share your raw thoughts, meetings, or priorities by typing or voice. I&apos;ll organize them into realistic time blocks you can refine before applying.</p>
+          </div>
+          <div class="user-bubble" id="liveUserBubble">Turn this keynote into a calm, realistic day. Protect my morning focus.</div>
+        </div>
 
         <div class="video-chip" id="videoChip">
           <div class="video-thumb">
@@ -280,7 +314,7 @@
 
         <div class="ai-prio-box" id="livePrioBox" hidden></div>
 
-        <div class="ai-label"><svg class="ic"><use href="#i-sparkle"/></svg><span id="aiLabelText">Drafted from your 3 goals</span></div>
+        <div class="ai-label"><svg class="ic"><use href="#i-sparkle"/></svg><span id="aiLabelText">Stratum AI draft · 3 blocks ready</span></div>
 
         <div class="draft-list" id="draftList">
           <button class="draft-card work is-on" type="button" aria-pressed="true" data-sample-title="Polish onboarding copy" data-sample-start="09:00" data-sample-dur="60" data-sample-cat="Work">
@@ -311,19 +345,39 @@
           </button>
         </div>
 
+        <div class="refine-row no-scrollbar" id="liveRefineRow" aria-label="Quick refinement suggestions">
+          <button class="refine-chip" type="button" data-refine="Protect a 2-hour deep work block this morning">Protect morning focus</button>
+          <button class="refine-chip" type="button" data-refine="Add a 30-minute recharge break after lunch">Add recharge break</button>
+          <button class="refine-chip" type="button" data-refine="Keep the afternoon lighter with shorter blocks">Lighter afternoon</button>
+        </div>
+
         <button class="apply-btn" id="applyDrafts" type="button">
           <svg class="ic"><use href="#i-calendar-plus"/></svg><span>Apply to Today&apos;s Schedule</span>
         </button>
       </div>
 
-      <div class="ai-dock">
-        <button class="ai-plus" id="aiPlus" type="button" aria-label="Add a note or refine draft"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
-        <div class="ai-input-wrap">
-          <input class="ai-input" id="aiInput" type="text" placeholder="Text or voice…" aria-label="Message Live AI" autocomplete="off" enterkeyhint="send">
-          <button class="ai-mic" id="aiMic" type="button" aria-label="Start voice input" aria-pressed="false"><svg class="ic ic-sm"><use href="#i-mic"/></svg></button>
+      <form class="ai-composer" id="aiComposerForm" novalidate>
+        <label class="sr-only" for="aiInput">Message Stratum AI</label>
+        <textarea class="ai-composer-input" id="aiInput" rows="2" placeholder="Dump your raw thoughts, meetings, or priorities…" enterkeyhint="send"></textarea>
+        <div class="ai-composer-bar">
+          <div class="ai-composer-left">
+            <button class="ai-util-btn" id="aiPlus" type="button" aria-label="Start a fresh planning prompt" title="New prompt">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-plus"/></svg>
+            </button>
+            <button class="ai-util-btn" id="aiComposerBookBtn" type="button" aria-label="Book a future date" title="Book a future date" aria-haspopup="dialog" aria-controls="bookingSheet">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-calendar-plus"/></svg>
+            </button>
+          </div>
+          <div class="ai-composer-right">
+            <button class="ai-mic" id="aiMic" type="button" aria-label="Start voice-to-text input" aria-pressed="false" title="Voice input">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-mic"/></svg>
+            </button>
+            <button class="ai-send-btn" id="aiGenerate" type="submit" aria-label="Send to Stratum AI" title="Send">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-send"/></svg>
+            </button>
+          </div>
         </div>
-        <button class="ai-generate" id="aiGenerate" type="button">Generate Plan</button>
-      </div>
+      </form>
     </section>
 
     <!-- VIEW 04 · YEARLY GOALS CASCADE -->
@@ -349,6 +403,35 @@
           </div>
           <div class="bar" id="goalBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Yearly goal progress"><span class="bar-fill" id="goalBarFill"></span></div>
           <div class="goal-meta"><span id="goalTarget">Target · 19 Jan 2027</span><span id="goalRemaining">38% to go</span></div>
+        </section>
+
+        <!-- Yearly Visual Analytics Graph -->
+        <section class="card goals-analytics-card" id="goalsAnalyticsCard" aria-labelledby="goalsAnalyticsTitle">
+          <div class="goals-card-head">
+            <div>
+              <span class="mini-label">Yearly Momentum</span>
+              <h2 id="goalsAnalyticsTitle">Progress &amp; Task Contribution</h2>
+            </div>
+            <div class="goals-legend" aria-hidden="true">
+              <span class="legend-item"><i class="legend-dot legend-dot--pace"></i>Progress</span>
+              <span class="legend-item"><i class="legend-dot legend-dot--tasks"></i>Daily Tasks</span>
+            </div>
+          </div>
+          <div class="goals-chart-wrap" id="goalsChartWrap" role="img" aria-label="Yearly progress and monthly task contribution graph"></div>
+          <div class="goals-contrib-strip" id="goalsContribStrip"></div>
+        </section>
+
+        <!-- Stratum AI Goal Suggestions -->
+        <section class="card goals-ai-card" id="goalsAiCard" aria-labelledby="goalsAiTitle">
+          <div class="goals-ai-head">
+            <span class="goals-ai-badge" aria-hidden="true"><svg class="ic ic-xs"><use href="#i-sparkle"/></svg></span>
+            <div class="goals-ai-copy">
+              <span class="mini-label">Stratum AI</span>
+              <h2 id="goalsAiTitle">Keep your goals on track</h2>
+            </div>
+            <button class="goals-ai-cta" id="goalsAiPlanBtn" type="button">Co-plan</button>
+          </div>
+          <ul class="goals-ai-list" id="goalsAiSuggestions"></ul>
         </section>
 
         <div class="cascade">
@@ -395,76 +478,140 @@
       </div>
     </section>
 
-    <!-- VIEW 05 · PROFILE & SETTINGS -->
-    <section class="app-view profile-screen" id="view-profile" aria-label="Profile and Settings" hidden>
+    <!-- VIEW 05 · PROFILE -->
+    <section class="app-view profile-screen" id="view-profile" aria-label="Profile" hidden>
       <div class="view-scroll profile-main no-scrollbar" id="profileMain">
         <header class="profile-head">
           <div>
             <div class="eyebrow">Your space</div>
-            <h1>Profile &amp; Settings</h1>
+            <h1>Profile</h1>
           </div>
-          <button class="icon-btn" id="editProfileIconBtn" type="button" aria-label="Edit profile"><svg class="ic ic-sm"><use href="#i-pen"/></svg></button>
         </header>
 
-        <div class="profile-grid">
-          <div class="profile-col">
-            <section class="card account-card" aria-labelledby="acctTitle">
-              <div class="set-head">
-                <span class="set-icon"><svg class="ic"><use href="#i-user"/></svg></span>
-                <h2 id="acctTitle">Account &amp; Sync</h2>
+        <div class="profile-stack">
+          <!-- User Info Card -->
+          <section class="card account-card profile-user-card" aria-label="Account summary">
+            <div class="acct-row">
+              <div class="acct-avatar"><img src="./assets/avatar.jpg" alt="Profile avatar"></div>
+              <div class="acct-copy">
+                <h2 id="acctName">Gideon</h2>
+                <p id="acctSub">gideon@stratum.app · Personal</p>
               </div>
-              <div class="acct-row">
-                <div class="acct-avatar"><img src="./assets/avatar.jpg" alt=""></div>
-                <div class="acct-copy">
-                  <h3 id="acctName">Gideon</h3>
-                  <p id="acctSub">Personal planner</p>
-                </div>
-                <button class="ghost-pill" id="editProfileBtn" type="button">Edit</button>
-              </div>
-              <div class="sync-row">
-                <div class="sync-copy">
-                  <div class="sync-line" id="pwaSyncLine"><span class="sync-dot" aria-hidden="true"></span><span>Saved on this device · Offline ready</span></div>
-                  <div class="sync-meta" id="syncMeta">Saved locally · Export anytime</div>
-                </div>
-                <button class="drive-btn" id="backupBtn" type="button"><svg class="ic ic-xs"><use href="#i-cloud"/></svg><span>Back up now</span></button>
-              </div>
-            </section>
+              <button class="ghost-pill" id="editProfileBtn" type="button">Edit</button>
+            </div>
+          </section>
 
-            <section class="card list-card" aria-label="Your planner">
-              <button class="list-row" type="button" data-view="view-live-ai">
-                <span class="list-icon danger"><svg class="ic"><use href="#i-sparkle"/></svg></span>
-                <span class="list-name">Live AI Co-Planner</span>
-                <span class="list-val">Open</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-              <button class="list-row" type="button" data-view="view-goals">
-                <span class="list-icon work"><svg class="ic"><use href="#i-target"/></svg></span>
-                <span class="list-name">Goals</span>
-                <span class="list-val" id="profileGoalsVal">62%</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-              <button class="list-row" id="openAnalyticsBtn" type="button">
-                <span class="list-icon learning"><svg class="ic"><use href="#i-chart"/></svg></span>
-                <span class="list-name">Statistics &amp; Analytics</span>
-                <span class="list-val" id="profileAnalyticsVal">This week</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-              <button class="list-row" id="openAchievementsBtn" type="button">
-                <span class="list-icon creative"><svg class="ic"><use href="#i-award"/></svg></span>
-                <span class="list-name">Achievements</span>
-                <span class="list-val" id="profileAchieveVal">0</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-              <button class="list-row" id="openFeedbackBtn" type="button">
-                <span class="list-icon personal"><svg class="ic"><use href="#i-message"/></svg></span>
-                <span class="list-name">Reviews &amp; Feedback</span>
-                <span class="list-val">Rate app</span>
-                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-              </button>
-            </section>
+          <!-- Upgrade to Pro Dark Banner Card -->
+          <section class="pro-banner" aria-labelledby="proBannerTitle">
+            <div class="pro-banner-copy">
+              <span class="pro-badge"><svg class="ic ic-xs" aria-hidden="true"><use href="#i-crown"/></svg>Stratum Pro</span>
+              <h2 id="proBannerTitle">Upgrade to Pro</h2>
+              <p>Unlock unlimited Stratum AI sessions, deep goal analytics &amp; instant cloud backup.</p>
+            </div>
+            <button class="pro-upgrade-btn" id="openUpgradeBtn" type="button">
+              <span>Upgrade</span>
+              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+            </button>
+          </section>
+
+          <!-- Primary Profile Menu Group -->
+          <section class="card list-card" aria-label="Account menu">
+            <button class="list-row" type="button" data-view="view-settings">
+              <span class="list-icon work"><svg class="ic"><use href="#i-settings"/></svg></span>
+              <span class="list-name">Settings</span>
+              <span class="list-val">Preferences &amp; data</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="list-row" id="openPlanBtn" type="button">
+              <span class="list-icon learning"><svg class="ic"><use href="#i-crown"/></svg></span>
+              <span class="list-name">Plan &amp; Subscription</span>
+              <span class="list-val" id="profilePlanVal">Free</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="list-row" id="openAchievementsBtn" type="button">
+              <span class="list-icon creative"><svg class="ic"><use href="#i-award"/></svg></span>
+              <span class="list-name">Achievements &amp; Badges</span>
+              <span class="list-val" id="profileAchieveVal">0/6</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+          </section>
+
+          <!-- Theme Control Directly on Profile -->
+          <section class="card settings-card profile-theme-card" aria-labelledby="profileThemeTitle">
+            <div class="set-head">
+              <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
+              <h2 id="profileThemeTitle">Theme</h2>
+            </div>
+            <div class="segmented theme-seg" role="group" aria-label="Theme">
+              <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
+              <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
+              <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
+            </div>
+          </section>
+
+          <!-- Support, Privacy & Feedback Group -->
+          <section class="card list-card" aria-label="Support and legal">
+            <button class="list-row" id="openHelpBtn" type="button">
+              <span class="list-icon work"><svg class="ic"><use href="#i-help"/></svg></span>
+              <span class="list-name">Help &amp; Support</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="list-row" id="openPrivacyBtn" type="button">
+              <span class="list-icon personal"><svg class="ic"><use href="#i-shield"/></svg></span>
+              <span class="list-name">Privacy Policy</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="list-row" id="openFeedbackBtn" type="button">
+              <span class="list-icon danger"><svg class="ic"><use href="#i-message"/></svg></span>
+              <span class="list-name">Feedback &amp; Reviews</span>
+              <span class="list-val">Rate app</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 06 · DEDICATED SETTINGS PAGE -->
+    <section class="app-view settings-screen" id="view-settings" aria-label="Settings" hidden>
+      <div class="view-scroll settings-main no-scrollbar" id="settingsMain">
+        <header class="settings-head">
+          <button class="icon-btn settings-back-btn" id="settingsBackBtn" type="button" data-view="view-profile" aria-label="Back to Profile">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg>
+          </button>
+          <div class="head-copy">
+            <div class="eyebrow">Preferences</div>
+            <h1>Settings</h1>
           </div>
+        </header>
 
+        <div class="profile-grid settings-grid">
           <div class="profile-col">
+            <section class="card settings-card" aria-labelledby="genPrefTitle">
+              <div class="set-head">
+                <span class="set-icon"><svg class="ic"><use href="#i-settings"/></svg></span>
+                <h2 id="genPrefTitle">General &amp; Account</h2>
+              </div>
+              <div class="data-list">
+                <button class="data-row" id="settingsEditProfileBtn" type="button">
+                  <span class="data-icon"><svg class="ic"><use href="#i-user"/></svg></span>
+                  <span>Profile details</span>
+                  <span class="list-val" id="settingsNameVal">Gideon</span>
+                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+                </button>
+                <button class="data-row" id="spacingRow" type="button" aria-label="Change timeline spacing">
+                  <span class="data-icon"><svg class="ic"><use href="#i-clock"/></svg></span>
+                  <span id="spacingText">Timeline spacing: <b>Airy</b></span>
+                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+                </button>
+                <button class="data-row" id="settingsFrameworkRow" type="button" aria-label="Change default planning framework">
+                  <span class="data-icon"><svg class="ic"><use href="#i-sparkle"/></svg></span>
+                  <span id="settingsFrameworkText">Planning style: <b>12-Week Year</b></span>
+                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+                </button>
+              </div>
+            </section>
+
             <section class="card settings-card" aria-labelledby="remTitle">
               <div class="set-head">
                 <span class="set-icon"><svg class="ic"><use href="#i-bell"/></svg></span>
@@ -483,27 +630,20 @@
                 <button class="switch" id="remEvening" type="button" role="switch" aria-checked="false" aria-label="Evening reset reminder"><span></span></button>
               </div>
             </section>
+          </div>
 
-            <section class="card settings-card" aria-labelledby="appTitle">
-              <div class="set-head">
-                <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
-                <h2 id="appTitle">Appearance</h2>
-              </div>
-              <div class="segmented theme-seg" role="group" aria-label="Theme">
-                <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
-                <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
-                <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
-              </div>
-              <button class="spacing-row" id="spacingRow" type="button" aria-label="Change timeline spacing">
-                <span id="spacingText">Timeline spacing: <b>Airy</b></span>
-                <svg class="ic"><use href="#i-chevron-right"/></svg>
-              </button>
-            </section>
-
+          <div class="profile-col">
             <section class="card settings-card" aria-labelledby="recTitle">
               <div class="set-head">
                 <span class="set-icon"><svg class="ic"><use href="#i-shield"/></svg></span>
                 <h2 id="recTitle">Recovery &amp; Data</h2>
+              </div>
+              <div class="sync-row settings-sync-row">
+                <div class="sync-copy">
+                  <div class="sync-line" id="pwaSyncLine"><span class="sync-dot" aria-hidden="true"></span><span>Saved on this device · Offline ready</span></div>
+                  <div class="sync-meta" id="syncMeta">Saved locally · Export anytime</div>
+                </div>
+                <button class="drive-btn" id="backupBtn" type="button"><svg class="ic ic-xs"><use href="#i-cloud"/></svg><span>Back up now</span></button>
               </div>
               <div class="data-list">
                 <button class="data-row" id="installPwaRow" type="button" hidden>
@@ -541,9 +681,9 @@
     <nav class="dock" id="bottomNav" aria-label="Primary navigation">
       <button class="dock-btn is-active" type="button" data-view="view-home" aria-label="Home" aria-current="page"><svg class="ic"><use href="#i-home"/></svg></button>
       <button class="dock-btn" type="button" data-view="view-schedule" aria-label="Schedule"><svg class="ic"><use href="#i-clock"/></svg></button>
-      <button class="dock-plus" id="fabBookBtn" type="button" aria-label="Book for a future day" aria-haspopup="dialog" aria-controls="bookingSheet"><svg class="ic"><use href="#i-plus"/></svg></button>
+      <button class="dock-plus" id="fabBookBtn" type="button" aria-label="Open Stratum AI Co-Planner"><svg class="ic"><use href="#i-plus"/></svg></button>
       <button class="dock-btn" type="button" data-view="view-goals" aria-label="Yearly goals"><svg class="ic"><use href="#i-chart"/></svg></button>
-      <button class="dock-btn" type="button" data-view="view-profile" aria-label="Profile and settings"><svg class="ic"><use href="#i-user"/></svg></button>
+      <button class="dock-btn" type="button" data-view="view-profile" aria-label="Profile"><svg class="ic"><use href="#i-user"/></svg></button>
     </nav>
   </div>
 
@@ -557,7 +697,7 @@
         <h2 id="sheetTitle">Book for a Future Day</h2>
         <div class="sheet-head-right">
           <button class="sheet-ai-pill" id="bookingToAiBtn" type="button">
-            <svg class="ic ic-xs" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Live AI</span>
+            <svg class="ic ic-xs" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Stratum AI</span>
           </button>
           <button class="icon-btn" id="sheetClose" type="button" aria-label="Close booking sheet"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
         </div>
@@ -758,12 +898,12 @@
     </div>
   </div>
 
-  <!-- Profile & AI Settings Edit Modal -->
+  <!-- Profile Edit Modal -->
   <div class="modal" id="profileEditModal" hidden>
     <button class="modal-backdrop" type="button" data-modal-close aria-label="Close profile editor"></button>
     <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="profileEditTitle">
       <div class="modal-head-row">
-        <h3 id="profileEditTitle">Profile &amp; AI Model</h3>
+        <h3 id="profileEditTitle">Edit Profile</h3>
         <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
       </div>
       <form class="modal-form" id="profileEditForm" novalidate>
@@ -772,14 +912,98 @@
           <input class="modal-input" id="profileNameInput" name="userName" type="text" maxlength="40" autocomplete="name" required>
         </div>
         <div class="modal-field">
-          <label for="profileModelInput">AI model ID (via proxy)</label>
-          <input class="modal-input" id="profileModelInput" name="model" type="text" maxlength="64" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+          <label for="profileEmailInput">Email address</label>
+          <input class="modal-input" id="profileEmailInput" name="userEmail" type="email" maxlength="80" placeholder="you@stratum.app" autocomplete="email">
         </div>
         <div class="modal-actions">
-          <button class="modal-cancel" id="profileModelResetBtn" type="button">Reset model</button>
+          <button class="modal-cancel" type="button" data-modal-close>Cancel</button>
           <button class="modal-primary" type="submit">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Plan & Subscription Modal -->
+  <div class="modal" id="planModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close plan details"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="planModalTitle">
+      <div class="modal-head-row">
+        <h3 id="planModalTitle">Plan &amp; Subscription</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-scroll no-scrollbar">
+        <div class="plan-tier-card">
+          <div class="plan-tier-top">
+            <span class="mini-label">Current Plan</span>
+            <span class="status-pill"><i aria-hidden="true"></i>Active</span>
+          </div>
+          <h4>Personal · Free</h4>
+          <p>Daily priorities, 24-hour schedule, Stratum AI co-planning, and offline-first local storage.</p>
+        </div>
+        <div class="plan-tier-card plan-tier-card--pro">
+          <div class="plan-tier-top">
+            <span class="pro-badge"><svg class="ic ic-xs" aria-hidden="true"><use href="#i-crown"/></svg>Stratum Pro</span>
+            <span class="plan-price">Coming soon</span>
+          </div>
+          <h4>Unlimited Stratum AI &amp; Sync</h4>
+          <ul class="plan-perks">
+            <li>Unlimited conversational Stratum AI planning &amp; voice sessions</li>
+            <li>Multi-device encrypted cloud sync &amp; automatic daily backups</li>
+            <li>Expanded yearly goal analytics, custom rewards &amp; streak insights</li>
+          </ul>
+          <button class="modal-primary plan-cta-btn" id="planNotifyBtn" type="button">Join Pro Early Access</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Support Modal -->
+  <div class="modal" id="helpModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close help and support"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+      <div class="modal-head-row">
+        <h3 id="helpModalTitle">Help &amp; Support</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-scroll no-scrollbar">
+        <div class="info-card">
+          <h4>Co-planning with Stratum AI</h4>
+          <p>Tap the center red <strong>+</strong> button anytime to open Stratum AI. Type or speak raw thoughts, refine the proposed blocks, then apply them straight to your timeline.</p>
+        </div>
+        <div class="info-card">
+          <h4>Booking future dates</h4>
+          <p>Inside Stratum AI, tap <strong>Book a future date</strong> to reserve recurring or one-off sessions on any upcoming day.</p>
+        </div>
+        <div class="info-card">
+          <h4>Backups &amp; offline mode</h4>
+          <p>Your schedules and goals stay on your device even offline. Visit <strong>Settings &rarr; Recovery &amp; Data</strong> to export or restore a JSON backup anytime.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Privacy Policy Modal -->
+  <div class="modal" id="privacyModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close privacy policy"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="privacyModalTitle">
+      <div class="modal-head-row">
+        <h3 id="privacyModalTitle">Privacy Policy</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-scroll no-scrollbar">
+        <div class="info-card">
+          <h4>Local-first by design</h4>
+          <p>Your daily plans, priorities, and yearly goals are stored locally in your browser. We do not maintain a remote database of your personal schedule.</p>
+        </div>
+        <div class="info-card">
+          <h4>Stratum AI requests</h4>
+          <p>When you send a planning request, only the prompt and selected day context are sent over HTTPS to draft your schedule. Requests are not stored server-side.</p>
+        </div>
+        <div class="info-card">
+          <h4>Full data control</h4>
+          <p>You can export all your data as a portable JSON file or clear device storage completely from <strong>Settings &rarr; Recovery &amp; Data</strong>.</p>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -795,12 +1019,12 @@
     </div>
   </div>
 
-  <!-- Achievements Modal -->
+  <!-- Achievements & Badges Modal -->
   <div class="modal" id="achievementsModal" hidden>
     <button class="modal-backdrop" type="button" data-modal-close aria-label="Close achievements"></button>
     <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="achievementsModalTitle">
       <div class="modal-head-row">
-        <h3 id="achievementsModalTitle">Achievements</h3>
+        <h3 id="achievementsModalTitle">Achievements &amp; Badges</h3>
         <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
       </div>
       <div class="modal-scroll no-scrollbar" id="achievementsContent"></div>
@@ -812,7 +1036,7 @@
     <button class="modal-backdrop" type="button" data-modal-close aria-label="Close reviews and feedback"></button>
     <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle">
       <div class="modal-head-row">
-        <h3 id="feedbackModalTitle">Reviews &amp; Feedback</h3>
+        <h3 id="feedbackModalTitle">Feedback &amp; Reviews</h3>
         <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
       </div>
       <div class="modal-scroll no-scrollbar">

@@ -86,8 +86,16 @@
     timeblocking: 'Grouping deep work into protected blocks.'
   };
 
+  const FRAMEWORK_LABELS = {
+    freeform: 'Freeform',
+    okrs: 'OKRs',
+    '12week': '12-Week Year',
+    timeblocking: 'Time-Blocking'
+  };
+
   const DEFAULT_SETTINGS = {
     userName: 'Gideon',
+    userEmail: 'gideon@stratum.app',
     timelineSpacing: 'Airy',
     framework: '12week',
     reminders: {
@@ -110,12 +118,12 @@
         { id: 'm2', title: 'Launch story locked', pct: 45, done: false }
       ],
       sprints: [
-        { id: 's1', title: 'Polish Live AI flow', doneSteps: 3, totalSteps: 5, done: true },
+        { id: 's1', title: 'Polish Stratum AI flow', doneSteps: 3, totalSteps: 5, done: true },
         { id: 's2', title: 'Launch runway', doneSteps: 1, totalSteps: 4, done: false }
       ],
       todayTasks: [
         { id: 'gt1', title: 'Draft launch post', category: 'Creative', durationMinutes: 45, checked: true },
-        { id: 'gt2', title: 'Test Live AI flow', category: 'Work', durationMinutes: 45, checked: false }
+        { id: 'gt2', title: 'Test Stratum AI flow', category: 'Work', durationMinutes: 45, checked: false }
       ]
     };
   }
@@ -378,6 +386,7 @@
     editingTaskId: null,
     editingPriorityId: null,
     proposal: null,
+    chatMessages: [],
     isGenerating: false,
     recognition: null,
     isRecording: false,
@@ -441,6 +450,7 @@
         if (parsed && typeof parsed === 'object') {
           state.settings = {
             userName: typeof parsed.userName === 'string' && parsed.userName.trim() ? parsed.userName.trim().slice(0, 40) : DEFAULT_SETTINGS.userName,
+            userEmail: typeof parsed.userEmail === 'string' && parsed.userEmail.trim() ? parsed.userEmail.trim().slice(0, 80) : DEFAULT_SETTINGS.userEmail,
             timelineSpacing: parsed.timelineSpacing === 'Compact' ? 'Compact' : 'Airy',
             framework: FRAMEWORK_HINTS[parsed.framework] ? parsed.framework : DEFAULT_SETTINGS.framework,
             reminders: {
@@ -461,9 +471,15 @@
       try {
         const parsed = JSON.parse(rawGoals);
         if (parsed && typeof parsed === 'object' && Array.isArray(parsed.milestones) && Array.isArray(parsed.sprints)) {
+          const migrateBrand = (str) => typeof str === 'string' ? str.replace(/\bLive AI\b/g, 'Stratum AI') : str;
           state.goals = {
             ...getDefaultGoals(),
-            ...parsed
+            ...parsed,
+            milestones: parsed.milestones.map((m) => ({ ...m, title: migrateBrand(m.title) })),
+            sprints: parsed.sprints.map((s) => ({ ...s, title: migrateBrand(s.title) })),
+            todayTasks: Array.isArray(parsed.todayTasks)
+              ? parsed.todayTasks.map((t) => ({ ...t, title: migrateBrand(t.title) }))
+              : getDefaultGoals().todayTasks
           };
         }
       } catch {
@@ -509,9 +525,10 @@
       closeBookingSheetFn();
     }
 
-    // Update persistent bottom navigation & desktop sidebar highlights
+    // Update persistent bottom navigation & desktop sidebar highlights (Settings maps to Profile tab)
+    const navViewId = viewId === 'view-settings' ? 'view-profile' : viewId;
     $$('#bottomNav .dock-btn[data-view], #sidebarNav .side-nav-btn[data-view]').forEach((btn) => {
-      const active = btn.dataset.view === viewId;
+      const active = btn.dataset.view === navViewId;
       btn.classList.toggle('is-active', active);
       if (active) btn.setAttribute('aria-current', 'page');
       else btn.removeAttribute('aria-current');
@@ -522,8 +539,13 @@
       requestAnimationFrame(() => {
         alignNow(false);
       });
+    } else if (viewId === 'view-live-ai') {
+      requestAnimationFrame(() => {
+        const chat = $('#liveChat', target);
+        if (chat) chat.scrollTop = state.chatMessages.length > 0 ? chat.scrollHeight : 0;
+      });
     } else {
-      const scrollEl = $('.view-scroll', target) || $('#liveChat', target);
+      const scrollEl = $('.view-scroll', target);
       if (scrollEl) scrollEl.scrollTop = 0;
     }
   }
@@ -583,19 +605,18 @@
   }
 
   /* ==========================================================================
-     01 · Home (Week Strip, Carry Over, Top 3 Priorities, Progress, Categories)
+     01 · Home (Hero, Center-Locked 7-Day Strip, Priorities, Progress, Goals)
      ========================================================================== */
 
   const home = $('#view-home');
   const priorityModal = $('#priorityModal');
   const homeSearchModal = $('#homeSearchModal');
 
-  function getWeekDatesFor(dateObj) {
-    const dayOfWeek = (dateObj.getDay() + 6) % 7; // Mon=0..Sun=6
-    const monday = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - dayOfWeek);
+  function getCenteredWeekDatesFor(dateObj) {
+    // Always place dateObj in the 4th (center, index 3) slot with 3 preceding & 3 following days
     const list = [];
-    for (let i = 0; i < 7; i++) {
-      list.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+    for (let offset = -3; offset <= 3; offset++) {
+      list.push(new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() + offset));
     }
     return list;
   }
@@ -612,16 +633,19 @@
     if (greeting) greeting.textContent = `Hello, ${state.settings.userName}`;
     if (dateNode) dateNode.textContent = formatDateLabel(activeDate);
 
-    // Week strip
+    // Center-locked 7-day calendar strip (active date always occupies 4th/center slot)
     const weekStrip = $('#weekStrip', home);
     if (weekStrip) {
-      const week = getWeekDatesFor(activeDate);
+      const week = getCenteredWeekDatesFor(activeDate);
       const frag = document.createDocumentFragment();
-      weekStrip.setAttribute('aria-label', `Week of ${week[0].getDate()} ${MONTH_LONG[week[0].getMonth()]} ${week[0].getFullYear()}`);
-      week.forEach((d) => {
+      weekStrip.setAttribute(
+        'aria-label',
+        `7 days centered on ${DAY_LONG[activeDate.getDay()]} ${activeDate.getDate()} ${MONTH_LONG[activeDate.getMonth()]} ${activeDate.getFullYear()}`
+      );
+      week.forEach((d, idx) => {
         const key = toLocalDateKey(d);
         const isToday = key === todayKey;
-        const isSelected = key === activeKey;
+        const isSelected = idx === 3 || key === activeKey;
         const isOtherMonth = d.getMonth() !== activeDate.getMonth();
         const bucket = state.data.days[key];
         const hasItems = Boolean(bucket && (bucket.tasks.length > 0 || bucket.priorities.length > 0));
@@ -775,6 +799,45 @@
     setText('#catCountLearning', counts.Learning);
     setText('#catCountCreative', counts.Creative);
     setText('#catCountPersonal', counts.Personal);
+
+    // Compact Horizontal Yearly / Monthly Goals Overview Card
+    const g = state.goals;
+    const goalPctVal = computeGoalPercent();
+    const yearLabelEl = $('#homeGoalsYearLabel', home);
+    const titleEl = $('#homeGoalsTitle', home);
+    const pctEl = $('#homeGoalsPct', home);
+    const barEl = $('#homeGoalsBar', home);
+    const barFillEl = $('#homeGoalsBarFill', home);
+    const milestonesWrap = $('#homeGoalsMilestones', home);
+
+    if (yearLabelEl) yearLabelEl.textContent = `${g.year} Vision · Yearly Goal`;
+    if (titleEl) titleEl.textContent = g.title;
+    if (pctEl) {
+      pctEl.replaceChildren(document.createTextNode(String(goalPctVal)), el('span', { textContent: '%' }));
+    }
+    if (barEl) barEl.setAttribute('aria-valuenow', String(goalPctVal));
+    if (barFillEl) {
+      barFillEl.style.animation = 'none';
+      barFillEl.style.width = `${goalPctVal}%`;
+    }
+    if (milestonesWrap) {
+      const frag = document.createDocumentFragment();
+      g.milestones.forEach((m) => {
+        const mPct = m.done ? 100 : m.pct;
+        frag.appendChild(
+          el('button', {
+            type: 'button',
+            className: `home-goal-pill${m.done ? ' is-done' : ''}`,
+            onclick: () => switchView('view-goals')
+          }, [
+            el('i', { className: `tick${m.done ? ' is-done' : ''}`, 'aria-hidden': 'true' }, m.done ? svgUse('#i-check') : null),
+            el('span', { className: 'home-goal-pill-name', textContent: m.title }),
+            el('span', { className: 'home-goal-pill-pct', textContent: `${mPct}%` })
+          ])
+        );
+      });
+      milestonesWrap.replaceChildren(frag);
+    }
   }
 
   function openPriorityModal(priorityId = null) {
@@ -1476,7 +1539,7 @@
       aiMic.classList.remove('is-listening');
       aiMic.setAttribute('aria-pressed', 'false');
     }
-    if (aiInput) aiInput.placeholder = 'Text or voice…';
+    if (aiInput) aiInput.placeholder = 'Dump your raw thoughts, meetings, or priorities…';
     const statusNode = $('#liveVoiceStatus', live);
     if (statusNode && /^(Listening|Still listening)/i.test(statusNode.textContent.trim())) {
       setVoiceStatus('');
@@ -1817,6 +1880,13 @@
       userRequest: promptText || 'Build a balanced, realistic daily plan around my existing schedule.'
     };
 
+    if (state.chatMessages.length > 0) {
+      payload.conversationHistory = state.chatMessages.slice(-6).map((m) => ({
+        role: m.role,
+        text: m.text
+      }));
+    }
+
     if (modifyInstruction && previousProposal) {
       payload.previousProposal = {
         top3Priorities: previousProposal.top3Priorities.map((p) => p.text),
@@ -2027,17 +2097,76 @@
     if (icon) icon.setAttribute('href', '#i-calendar-plus');
   }
 
+  function renderLiveChatThread() {
+    const thread = $('#liveChatThread', live);
+    if (!thread) return;
+
+    const frag = document.createDocumentFragment();
+    frag.appendChild(
+      el('div', { className: 'ai-bubble' }, [
+        el('div', { className: 'ai-bubble-head' }, [
+          svgUse('#i-sparkle', 'ic ic-xs'),
+          el('span', { textContent: 'Stratum AI' })
+        ]),
+        el('p', {
+          textContent: "Share your raw thoughts, meetings, or priorities by typing or voice. I'll organize them into realistic time blocks you can refine before applying."
+        })
+      ])
+    );
+
+    if (state.chatMessages.length === 0) {
+      frag.appendChild(
+        el('div', {
+          className: 'user-bubble',
+          id: 'liveUserBubble',
+          textContent: 'Turn this keynote into a calm, realistic day. Protect my morning focus.'
+        })
+      );
+    } else {
+      state.chatMessages.forEach((msg) => {
+        if (msg.role === 'user') {
+          frag.appendChild(el('div', { className: 'user-bubble', textContent: msg.text }));
+        } else {
+          frag.appendChild(
+            el('div', { className: 'ai-bubble' }, [
+              el('div', { className: 'ai-bubble-head' }, [
+                svgUse('#i-sparkle', 'ic ic-xs'),
+                el('span', { textContent: 'Stratum AI' })
+              ]),
+              el('p', { textContent: msg.text })
+            ])
+          );
+        }
+      });
+    }
+
+    if (state.isGenerating) {
+      frag.appendChild(
+        el('div', { className: 'ai-thinking', role: 'status', 'aria-live': 'polite' }, [
+          el('span', { className: 'thinking-dots', 'aria-hidden': 'true' }, [el('i'), el('i'), el('i')]),
+          el('span', { textContent: 'Stratum AI is drafting your time blocks…' })
+        ])
+      );
+    }
+
+    thread.replaceChildren(frag);
+  }
+
   function renderLiveAI() {
     if (!live) return;
     const activeDate = getActiveDateObj();
+    const todayKey = toLocalDateKey(new Date());
     const eyebrow = $('#liveEyebrow', live);
-    if (eyebrow) eyebrow.textContent = `Co-planning · ${DAY_SHORT[activeDate.getDay()]} ${activeDate.getDate()} ${MONTH_SHORT[activeDate.getMonth()]}`;
+    if (eyebrow) {
+      const prefix = state.activeDateKey === todayKey ? 'Today' : DAY_SHORT[activeDate.getDay()];
+      eyebrow.textContent = `${prefix} · ${activeDate.getDate()} ${MONTH_SHORT[activeDate.getMonth()]}`;
+    }
 
     // Online/Offline pill
     const pill = $('#livePill', live);
     const pillText = $('#livePillText', live);
     if (pill) pill.classList.toggle('is-offline', !navigator.onLine);
-    if (pillText) pillText.textContent = navigator.onLine ? 'Live' : 'Offline';
+    if (pillText) pillText.textContent = navigator.onLine ? 'Online' : 'Offline';
 
     // Sync framework pills
     $$('.fw-pill', live).forEach((btn) => {
@@ -2059,12 +2188,52 @@
       if (icon) icon.setAttribute('href', state.goals.savedFromLive ? '#i-check' : '#i-save');
     }
 
+    renderLiveChatThread();
+
     const prioBox = $('#livePrioBox', live);
     const draftList = $('#draftList', live);
     const aiLabelText = $('#aiLabelText', live);
+    const videoChip = $('#videoChip', live);
+    if (videoChip) videoChip.hidden = state.chatMessages.length > 0;
 
     if (!state.proposal) {
       if (prioBox) prioBox.hidden = true;
+      if (state.chatMessages.length === 0) {
+        if (aiLabelText) aiLabelText.textContent = 'Stratum AI draft · 3 blocks ready';
+        if (draftList && !draftList.querySelector('[data-sample-title]')) {
+          const starterItems = [
+            { title: 'Polish onboarding copy', start: '09:00', dur: 60, cat: 'Work' },
+            { title: 'Review AI schedule drafts', start: '10:15', dur: 45, cat: 'Learning' },
+            { title: 'Record launch teaser', start: '11:15', dur: 45, cat: 'Creative' }
+          ];
+          const frag = document.createDocumentFragment();
+          starterItems.forEach((item) => {
+            frag.appendChild(
+              el('button', {
+                type: 'button',
+                className: `draft-card ${item.cat.toLowerCase()} is-on`,
+                'aria-pressed': 'true',
+                'data-sample-title': item.title,
+                'data-sample-start': item.start,
+                'data-sample-dur': String(item.dur),
+                'data-sample-cat': item.cat
+              }, [
+                el('span', { className: 'cat-icon-tile' }, svgUse(CATEGORY_ICON[item.cat] || '#i-briefcase')),
+                el('span', { className: 'draft-copy' }, [
+                  el('span', { className: 'draft-title', textContent: item.title }),
+                  el('span', { className: 'draft-meta' }, [
+                    el('i', { className: 'cat-dot' }),
+                    el('b', { className: 'cat-text', textContent: item.cat }),
+                    el('span', { textContent: `${formatRange12(item.start, item.dur)} · ${formatDuration(item.dur)}` })
+                  ])
+                ]),
+                el('span', { className: 'draft-check', 'aria-hidden': 'true' }, svgUse('#i-check'))
+              ])
+            );
+          });
+          draftList.replaceChildren(frag);
+        }
+      }
       resetApplyButton();
       return;
     }
@@ -2072,10 +2241,8 @@
     const p = state.proposal;
     recomputeProposalConflicts();
 
-    const bubble = $('#liveUserBubble', live);
-    if (bubble) bubble.textContent = p.promptText;
     if (aiLabelText) {
-      aiLabelText.textContent = `Live AI draft · ${p.tasks.length} block${p.tasks.length === 1 ? '' : 's'} for ${p.dateKey}`;
+      aiLabelText.textContent = `Stratum AI draft · ${p.tasks.length} block${p.tasks.length === 1 ? '' : 's'} for ${p.dateKey}`;
     }
 
     // Proposed Priorities + Priority Conflict Mode
@@ -2198,46 +2365,62 @@
     resetApplyButton();
   }
 
-  async function handleGeneratePlan() {
+  async function handleGeneratePlan(overrideText = '') {
     if (!live || state.isGenerating) return;
     const aiInput = $('#aiInput', live);
     const aiGenerate = $('#aiGenerate', live);
     const draftList = $('#draftList', live);
+    const liveChat = $('#liveChat', live);
 
     setAiError('');
     if (state.isRecording) stopVoiceRecognition();
 
     const dateObj = getActiveDateObj();
     const dateKey = state.activeDateKey;
-    const typed = aiInput ? aiInput.value.trim() : '';
+    const typed = typeof overrideText === 'string' && overrideText.trim()
+      ? overrideText.trim()
+      : (aiInput ? aiInput.value.trim() : '');
     const isModifying = Boolean(typed && state.proposal && state.proposal.dateKey === dateKey);
-    const promptText = isModifying ? state.proposal.promptText : (typed || 'Plan a calm, realistic day protecting morning focus.');
+    const userMessage = typed || 'Plan a calm, realistic day protecting morning focus.';
+    const promptText = isModifying ? state.proposal.promptText : userMessage;
     const modifyInstruction = isModifying ? typed : '';
     const previousProposal = isModifying ? state.proposal : null;
+
+    state.chatMessages.push({ role: 'user', text: userMessage });
+    if (aiInput) aiInput.value = '';
 
     state.isGenerating = true;
     if (aiGenerate) {
       aiGenerate.disabled = true;
-      aiGenerate.textContent = 'Planning…';
+      aiGenerate.setAttribute('aria-busy', 'true');
     }
     if (draftList) draftList.classList.add('is-refreshing');
+    renderLiveChatThread();
+    if (liveChat) liveChat.scrollTop = liveChat.scrollHeight;
 
     try {
       const plan = await requestGeminiPlan(dateKey, dateObj, promptText, modifyInstruction, previousProposal);
       createPendingProposal(dateKey, dateObj, plan, isModifying ? `${promptText} (${modifyInstruction})` : promptText);
-      if (aiInput) aiInput.value = '';
+      const count = plan.tasks.length;
+      const prioCount = plan.top3Priorities.length;
+      const replyText = isModifying
+        ? `Updated your draft with ${count} time block${count === 1 ? '' : 's'}. Review or adjust any block below before applying to your schedule.`
+        : `I've organized your thoughts into ${count} focused time block${count === 1 ? '' : 's'}${prioCount > 0 ? ` and ${prioCount} top priorit${prioCount === 1 ? 'y' : 'ies'}` : ''}. Toggle any card or tell me what to refine before applying.`;
+      state.chatMessages.push({ role: 'assistant', text: replyText });
       renderLiveAI();
-      showToast(live, `Draft ready · ${plan.tasks.length} block${plan.tasks.length === 1 ? '' : 's'} for ${dateKey}.`);
+      if (liveChat) liveChat.scrollTop = liveChat.scrollHeight;
+      showToast(live, `Stratum AI draft ready · ${count} block${count === 1 ? '' : 's'} for ${dateKey}.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to generate your plan right now. Please try again.';
       setAiError(msg);
       showToast(live, 'Could not generate plan — see notice above.');
     } finally {
       state.isGenerating = false;
+      renderLiveChatThread();
       if (draftList) draftList.classList.remove('is-refreshing');
       if (aiGenerate) {
-        aiGenerate.textContent = 'Generate Plan';
         aiGenerate.disabled = false;
+        aiGenerate.removeAttribute('aria-busy');
       }
     }
   }
@@ -2819,7 +3002,17 @@
 
     if (closeButton) closeButton.addEventListener('click', () => closeSheet(false));
     if (dim) dim.addEventListener('click', () => closeSheet(false));
-    if (fabBookBtn) fabBookBtn.addEventListener('click', openSheet);
+    if (fabBookBtn) {
+      fabBookBtn.addEventListener('click', () => {
+        switchView('view-live-ai');
+        const aiInput = $('#aiInput');
+        if (aiInput) requestAnimationFrame(() => aiInput.focus({ preventScroll: true }));
+      });
+    }
+    const liveBookFutureBtn = $('#liveBookFutureBtn');
+    if (liveBookFutureBtn) liveBookFutureBtn.addEventListener('click', openSheet);
+    const aiComposerBookBtn = $('#aiComposerBookBtn');
+    if (aiComposerBookBtn) aiComposerBookBtn.addEventListener('click', openSheet);
     const sidebarBookBtn = $('#sidebarBookBtn');
     if (sidebarBookBtn) sidebarBookBtn.addEventListener('click', openSheet);
     if (bookingToAiBtn) {
@@ -2871,9 +3064,6 @@
     if (goalTarget) goalTarget.textContent = `Target · ${g.targetLabel}`;
     if (goalRemaining) goalRemaining.textContent = `${Math.max(0, 100 - pct)}% to go`;
 
-    const profileGoalsVal = $('#profileGoalsVal');
-    if (profileGoalsVal) profileGoalsVal.textContent = `${pct}%`;
-
     // Monthly Milestones
     const monthlyMeta = $('#monthlyMeta', goalsScreen);
     const monthlyList = $('#monthlyList', goalsScreen);
@@ -2893,6 +3083,7 @@
                 m.done = !m.done;
                 saveGoalsState();
                 renderGoals();
+                renderHome();
               }
             }, [
               el('span', { className: 'mini-name' }, [tick, document.createTextNode(m.title)]),
@@ -2925,6 +3116,7 @@
                 s.done = !s.done;
                 saveGoalsState();
                 renderGoals();
+                renderHome();
               }
             }, [
               el('span', { className: 'mini-name' }, [tick, document.createTextNode(s.title)]),
@@ -2964,6 +3156,245 @@
       });
       todayGrid.replaceChildren(frag);
     }
+
+    renderGoalsAnalytics(pct);
+    renderGoalsAiSuggestions(pct);
+  }
+
+  function renderGoalsAnalytics(currentPct) {
+    const chartWrap = $('#goalsChartWrap', goalsScreen);
+    const strip = $('#goalsContribStrip', goalsScreen);
+    if (!chartWrap) return;
+
+    const g = state.goals;
+    const now = new Date();
+    const curMonth = now.getMonth(); // 0..11
+    const targetYear = g.year || now.getFullYear();
+
+    // Aggregate real completed tasks per month in targetYear
+    const monthlyDoneTasks = new Array(12).fill(0);
+    let totalDoneTasks = 0;
+    let totalPlannedTasks = 0;
+    for (const [dateKey, day] of Object.entries(state.data.days)) {
+      const d = parseISODate(dateKey);
+      if (!d) continue;
+      day.tasks.forEach((t) => {
+        totalPlannedTasks += 1;
+        if (t.done) {
+          totalDoneTasks += 1;
+          if (d.getFullYear() === targetYear) {
+            monthlyDoneTasks[d.getMonth()] += 1;
+          }
+        }
+      });
+    }
+
+    const readyGoalTasks = g.todayTasks.filter((t) => t.checked).length;
+    const effectiveCurMonthTasks = Math.max(monthlyDoneTasks[curMonth], readyGoalTasks);
+    const displayBars = monthlyDoneTasks.map((count, idx) => {
+      if (idx === curMonth) return Math.max(count, effectiveCurMonthTasks, 2);
+      if (idx < curMonth) return Math.max(count, 1);
+      return count;
+    });
+    const maxBar = Math.max(5, ...displayBars);
+
+    // Build actual yearly progress points up to current month + projected dotted trajectory
+    const actualPoints = [];
+    for (let m = 0; m <= curMonth; m++) {
+      const ratio = curMonth === 0 ? 1 : (m + 1) / (curMonth + 1);
+      const val = m === curMonth ? currentPct : Math.round(currentPct * ratio * 0.88);
+      actualPoints.push({ month: m, pct: Math.max(4, Math.min(100, val)) });
+    }
+
+    const NS = 'http://www.w3.org/2000/svg';
+    const svgEl = (tag, attrs = {}) => {
+      const node = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      return node;
+    };
+
+    const W = 360;
+    const H = 156;
+    const padL = 30;
+    const padR = 12;
+    const padT = 14;
+    const padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const stepX = plotW / 12;
+    const xFor = (m) => padL + stepX * m + stepX / 2;
+    const yFor = (val) => padT + plotH * (1 - Math.max(0, Math.min(100, val)) / 100);
+
+    const svg = svgEl('svg', {
+      class: 'goals-chart-svg',
+      viewBox: `0 0 ${W} ${H}`,
+      'aria-hidden': 'true'
+    });
+
+    // Soft area gradient
+    const defs = svgEl('defs');
+    const grad = svgEl('linearGradient', { id: 'goalsAreaGrad', x1: '0', y1: '0', x2: '0', y2: '1' });
+    grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': 'var(--red)', 'stop-opacity': '0.24' }));
+    grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': 'var(--red)', 'stop-opacity': '0.01' }));
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+
+    // Horizontal gridlines & Y labels
+    [0, 50, 100].forEach((tick) => {
+      const y = yFor(tick);
+      svg.appendChild(svgEl('line', { class: 'chart-grid-line', x1: padL, y1: y, x2: W - padR, y2: y }));
+      const label = svgEl('text', { class: 'chart-axis-text', x: padL - 6, y: y + 3, 'text-anchor': 'end' });
+      label.textContent = `${tick}%`;
+      svg.appendChild(label);
+    });
+
+    // Monthly daily-task contribution bars + X month labels
+    displayBars.forEach((count, m) => {
+      const cx = xFor(m);
+      const barW = 12;
+      const barH = count > 0 ? Math.max(8, (count / maxBar) * (plotH * 0.62)) : 4;
+      const barY = padT + plotH - barH;
+      svg.appendChild(
+        svgEl('rect', {
+          class: `chart-task-bar${m === curMonth ? ' is-current' : ''}`,
+          x: (cx - barW / 2).toFixed(1),
+          y: barY.toFixed(1),
+          width: barW,
+          height: barH.toFixed(1),
+          rx: 4
+        })
+      );
+
+      const mLabel = svgEl('text', {
+        class: `chart-axis-text${m === curMonth ? ' is-current' : ''}`,
+        x: cx.toFixed(1),
+        y: H - 8,
+        'text-anchor': 'middle'
+      });
+      mLabel.textContent = MONTH_SHORT[m];
+      svg.appendChild(mLabel);
+    });
+
+    // Projected target trajectory from current month to Dec (100%)
+    const curPt = actualPoints[actualPoints.length - 1];
+    const projPath = `M ${xFor(curPt.month).toFixed(1)} ${yFor(curPt.pct).toFixed(1)} L ${xFor(11).toFixed(1)} ${yFor(100).toFixed(1)}`;
+    svg.appendChild(svgEl('path', { class: 'chart-target-line', d: projPath }));
+
+    // Actual progress line & area
+    if (actualPoints.length === 1) {
+      const x0 = padL;
+      const y0 = yFor(Math.max(8, Math.round(currentPct * 0.45)));
+      const x1 = xFor(curPt.month);
+      const y1 = yFor(curPt.pct);
+      const baseY = padT + plotH;
+      svg.appendChild(
+        svgEl('path', {
+          class: 'chart-pace-area',
+          d: `M ${x0} ${baseY} L ${x0} ${y0.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x1.toFixed(1)} ${baseY} Z`
+        })
+      );
+      svg.appendChild(
+        svgEl('path', {
+          class: 'chart-pace-line',
+          d: `M ${x0} ${y0.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)}`
+        })
+      );
+    } else {
+      const lineD = actualPoints
+        .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xFor(pt.month).toFixed(1)} ${yFor(pt.pct).toFixed(1)}`)
+        .join(' ');
+      const baseY = padT + plotH;
+      const areaD = `${lineD} L ${xFor(curPt.month).toFixed(1)} ${baseY} L ${xFor(actualPoints[0].month).toFixed(1)} ${baseY} Z`;
+      svg.appendChild(svgEl('path', { class: 'chart-pace-area', d: areaD }));
+      svg.appendChild(svgEl('path', { class: 'chart-pace-line', d: lineD }));
+    }
+
+    // Current month highlighted point
+    actualPoints.forEach((pt) => {
+      const isCur = pt.month === curMonth;
+      svg.appendChild(
+        svgEl('circle', {
+          class: `chart-pace-dot${isCur ? ' is-current' : ''}`,
+          cx: xFor(pt.month).toFixed(1),
+          cy: yFor(pt.pct).toFixed(1),
+          r: isCur ? 4.8 : 3.2
+        })
+      );
+    });
+
+    chartWrap.setAttribute(
+      'aria-label',
+      `${targetYear} goal progress at ${currentPct}% in ${MONTH_LONG[curMonth]}, with ${totalDoneTasks} daily tasks completed contributing to monthly milestones.`
+    );
+    chartWrap.replaceChildren(svg);
+
+    if (strip) {
+      const doneMilestones = g.milestones.filter((m) => m.done).length;
+      const totalSprintSteps = g.sprints.reduce((sum, s) => sum + s.totalSteps, 0);
+      const doneSprintSteps = g.sprints.reduce((sum, s) => sum + (s.done ? s.totalSteps : s.doneSteps), 0);
+
+      strip.replaceChildren(
+        el('div', { className: 'contrib-pill' }, [
+          el('span', { className: 'contrib-k', textContent: 'Daily Tasks' }),
+          el('strong', { className: 'contrib-v', textContent: `${totalDoneTasks}/${Math.max(totalPlannedTasks, g.todayTasks.length)}` }),
+          el('span', { className: 'contrib-s', textContent: 'Fuel weekly sprints' })
+        ]),
+        el('div', { className: 'contrib-pill' }, [
+          el('span', { className: 'contrib-k', textContent: 'Weekly Sprints' }),
+          el('strong', { className: 'contrib-v', textContent: `${doneSprintSteps}/${totalSprintSteps}` }),
+          el('span', { className: 'contrib-s', textContent: 'Steps completed' })
+        ]),
+        el('div', { className: 'contrib-pill' }, [
+          el('span', { className: 'contrib-k', textContent: 'Milestones' }),
+          el('strong', { className: 'contrib-v', textContent: `${doneMilestones}/${g.milestones.length}` }),
+          el('span', { className: 'contrib-s', textContent: `${currentPct}% yearly goal` })
+        ])
+      );
+    }
+  }
+
+  function renderGoalsAiSuggestions(currentPct) {
+    const listEl = $('#goalsAiSuggestions', goalsScreen);
+    if (!listEl) return;
+
+    const g = state.goals;
+    const suggestions = [];
+    const nextMilestone = g.milestones.find((m) => !m.done);
+    const nextSprint = g.sprints.find((s) => !s.done);
+    const readyTask = g.todayTasks.find((t) => t.checked);
+
+    if (nextMilestone) {
+      suggestions.push(
+        `Focus on "${nextMilestone.title}" (${nextMilestone.pct}%) — block two 45-min focus sessions this week to keep ${g.title} ahead of schedule.`
+      );
+    }
+    if (nextSprint) {
+      const rem = Math.max(1, nextSprint.totalSteps - nextSprint.doneSteps);
+      suggestions.push(
+        `Complete the remaining ${rem} step${rem === 1 ? '' : 's'} in "${nextSprint.title}" to push yearly momentum past ${Math.min(100, currentPct + 12)}%.`
+      );
+    }
+    if (readyTask) {
+      suggestions.push(
+        `Push "${readyTask.title}" onto today's timeline so daily progress compounds directly into this month's milestone.`
+      );
+    }
+    if (suggestions.length === 0) {
+      suggestions.push(
+        `All current milestones for ${g.title} are complete! Open Stratum AI to draft your next sprint and keep momentum high.`
+      );
+    }
+
+    const frag = document.createDocumentFragment();
+    suggestions.slice(0, 3).forEach((tip) => {
+      frag.appendChild(
+        el('li', { className: 'goals-ai-item' }, [
+          el('i', { className: 'goals-ai-dot', 'aria-hidden': 'true' }),
+          el('span', { textContent: tip })
+        ])
+      );
+    });
+    listEl.replaceChildren(frag);
   }
 
   function resetPushButton() {
@@ -3044,6 +3475,7 @@
      ========================================================================== */
 
   const profile = $('#view-profile');
+  const settingsScreen = $('#view-settings');
 
   function computeAnalytics() {
     const today = startOfDay(new Date());
@@ -3130,13 +3562,32 @@
     if (!profile) return;
     const acctName = $('#acctName', profile);
     const acctSub = $('#acctSub', profile);
-    const syncMeta = $('#syncMeta', profile);
-    const spacingText = $('#spacingText', profile);
-    const analyticsVal = $('#profileAnalyticsVal', profile);
     const achieveVal = $('#profileAchieveVal', profile);
 
     if (acctName) acctName.textContent = state.settings.userName;
-    if (acctSub) acctSub.textContent = `Model: ${state.model}`;
+    if (acctSub) {
+      const email = state.settings.userEmail || DEFAULT_SETTINGS.userEmail;
+      acctSub.textContent = `${email} · Personal`;
+    }
+
+    const stats = computeAnalytics();
+    const achievements = computeAchievements();
+    const unlockedCount = achievements.filter((a) => a.unlocked).length;
+    if (achieveVal) {
+      achieveVal.textContent = stats.streak > 0
+        ? `${stats.streak}d · ${unlockedCount}/${achievements.length}`
+        : `${unlockedCount}/${achievements.length}`;
+    }
+  }
+
+  function renderSettings() {
+    if (!settingsScreen) return;
+    const settingsNameVal = $('#settingsNameVal', settingsScreen);
+    const syncMeta = $('#syncMeta', settingsScreen);
+    const spacingText = $('#spacingText', settingsScreen);
+    const frameworkText = $('#settingsFrameworkText', settingsScreen);
+
+    if (settingsNameVal) settingsNameVal.textContent = state.settings.userName;
     if (syncMeta) {
       syncMeta.textContent = state.settings.lastBackupAt
         ? `Last backed up: ${state.settings.lastBackupAt}`
@@ -3148,17 +3599,16 @@
         el('b', { textContent: state.settings.timelineSpacing })
       );
     }
+    if (frameworkText) {
+      frameworkText.replaceChildren(
+        document.createTextNode('Planning style: '),
+        el('b', { textContent: FRAMEWORK_LABELS[state.settings.framework] || '12-Week Year' })
+      );
+    }
 
-    const stats = computeAnalytics();
-    if (analyticsVal) analyticsVal.textContent = `${stats.weekPct}% this week`;
-
-    const achievements = computeAchievements();
-    const unlockedCount = achievements.filter((a) => a.unlocked).length;
-    if (achieveVal) achieveVal.textContent = `${unlockedCount}/${achievements.length}`;
-
-    // Sync reminder switches
+    // Sync reminder switches on Settings page
     const syncSwitch = (id, on) => {
-      const btn = $(id, profile);
+      const btn = $(id, settingsScreen);
       if (!btn) return;
       btn.classList.toggle('is-on', on);
       btn.setAttribute('aria-checked', String(on));
@@ -3223,7 +3673,21 @@
     const modal = $('#achievementsModal');
     const container = $('#achievementsContent');
     if (!modal || !container) return;
+    const stats = computeAnalytics();
     const list = computeAchievements();
+    const unlockedCount = list.filter((a) => a.unlocked).length;
+
+    const streakBanner = el('div', { className: 'streak-banner' }, [
+      el('div', { className: 'streak-icon', 'aria-hidden': 'true' }, svgUse('#i-flame')),
+      el('div', { className: 'streak-copy' }, [
+        el('div', { className: 'streak-title', textContent: `${stats.streak}-Day Planning Streak` }),
+        el('div', {
+          className: 'streak-sub',
+          textContent: `${unlockedCount} of ${list.length} badges unlocked · ${stats.totalDoneTasks} tasks completed`
+        })
+      ])
+    ]);
+
     const wrap = el('div', { className: 'achieve-list' });
     list.forEach((item) => {
       wrap.appendChild(
@@ -3237,7 +3701,7 @@
         ])
       );
     });
-    container.replaceChildren(wrap);
+    container.replaceChildren(streakBanner, wrap);
     openInPhoneModal(modal);
   }
 
@@ -3270,6 +3734,7 @@
     state.settings.lastBackupAt = `Today, ${format12Hour(now.getHours(), now.getMinutes())}`;
     saveSettings();
     renderProfile();
+    renderSettings();
 
     if (triggerButton) {
       const label = $('span', triggerButton);
@@ -3284,7 +3749,7 @@
       }, 1700);
     }
 
-    showToast(profile, 'Backup JSON file downloaded.');
+    showToast('Backup JSON file downloaded.');
   }
 
   function handleImportFile(event) {
@@ -3319,17 +3784,39 @@
           safeSetStorage(STORAGE_KEYS.model, state.model);
         }
         if (parsed.settings && typeof parsed.settings === 'object') {
-          state.settings = { ...state.settings, ...parsed.settings };
+          state.settings = {
+            ...state.settings,
+            ...parsed.settings,
+            userEmail: typeof parsed.settings.userEmail === 'string' && parsed.settings.userEmail.trim()
+              ? parsed.settings.userEmail.trim().slice(0, 80)
+              : state.settings.userEmail,
+            reminders: {
+              ...state.settings.reminders,
+              ...(parsed.settings.reminders && typeof parsed.settings.reminders === 'object' ? parsed.settings.reminders : {})
+            }
+          };
           saveSettings();
         }
         if (parsed.goals && typeof parsed.goals === 'object' && Array.isArray(parsed.goals.milestones)) {
-          state.goals = { ...state.goals, ...parsed.goals };
+          const migrateBrand = (str) => typeof str === 'string' ? str.replace(/\bLive AI\b/g, 'Stratum AI') : str;
+          state.goals = {
+            ...state.goals,
+            ...parsed.goals,
+            milestones: parsed.goals.milestones.map((m) => ({ ...m, title: migrateBrand(m.title) })),
+            sprints: Array.isArray(parsed.goals.sprints)
+              ? parsed.goals.sprints.map((s) => ({ ...s, title: migrateBrand(s.title) }))
+              : state.goals.sprints,
+            todayTasks: Array.isArray(parsed.goals.todayTasks)
+              ? parsed.goals.todayTasks.map((t) => ({ ...t, title: migrateBrand(t.title) }))
+              : state.goals.todayTasks
+          };
           saveGoalsState();
         }
 
         state.proposal = null;
+        state.chatMessages = [];
         renderAll();
-        showToast(profile, `Imported ${dayCount} day${dayCount === 1 ? '' : 's'} successfully.`);
+        showToast(`Imported ${dayCount} day${dayCount === 1 ? '' : 's'} successfully.`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Invalid JSON backup file.';
         showToast(profile, msg);
@@ -3544,7 +4031,6 @@
      ========================================================================== */
 
   const root = document.documentElement;
-  const themeToggle = $('#themeToggle');
   const sidebarThemeToggle = $('#sidebarThemeToggle');
   const sidebarThemeLabel = $('#sidebarThemeLabel');
   const themeMeta = $('meta[name="theme-color"]');
@@ -3565,7 +4051,6 @@
     const dark = resolved === 'dark';
     root.dataset.theme = resolved;
     root.dataset.themePref = pref;
-    if (themeToggle) themeToggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
     if (sidebarThemeToggle) sidebarThemeToggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
     if (sidebarThemeLabel) sidebarThemeLabel.textContent = dark ? 'Light theme' : 'Dark theme';
     if (themeMeta) themeMeta.setAttribute('content', dark ? '#101015' : '#F8F8FB');
@@ -3593,7 +4078,7 @@
      ========================================================================== */
 
   function setPwaSyncText(text) {
-    const line = $('#pwaSyncLine', profile);
+    const line = $('#pwaSyncLine', settingsScreen || document);
     if (!line) return;
     const span = $('span:not(.sync-dot)', line);
     if (span) span.textContent = text;
@@ -3628,7 +4113,7 @@
   }
 
   function setupInstallPrompt() {
-    const installRow = $('#installPwaRow', profile);
+    const installRow = $('#installPwaRow', settingsScreen || document);
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
       state.deferredInstallPrompt = event;
@@ -3638,7 +4123,7 @@
     window.addEventListener('appinstalled', () => {
       state.deferredInstallPrompt = null;
       if (installRow) installRow.hidden = true;
-      showToast(profile, 'Daily Planner installed!');
+      showToast('Daily Planner installed!');
     });
 
     if (installRow) {
@@ -3662,6 +4147,7 @@
     renderLiveAI();
     renderGoals();
     renderProfile();
+    renderSettings();
   }
 
   function bindEvents() {
@@ -3783,13 +4269,14 @@
       });
     }
 
-    // 03 · Live AI events
+    // 03 · Stratum AI events
     if (live) {
       $$('.fw-pill', live).forEach((button) => {
         button.addEventListener('click', () => {
           state.settings.framework = button.dataset.fw || 'freeform';
           saveSettings();
           renderLiveAI();
+          renderSettings();
         });
       });
 
@@ -3815,6 +4302,7 @@
           saveGoalsState();
           renderLiveAI();
           renderGoals();
+          renderHome();
           showToast(
             nextSaved
               ? `Goals saved to ${state.goals.title}.`
@@ -3837,29 +4325,56 @@
         });
       }
 
+      // Quick refinement chips
+      $$('.refine-chip', live).forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const prompt = chip.dataset.refine || chip.textContent.trim();
+          const aiInputEl = $('#aiInput', live);
+          if (aiInputEl) {
+            aiInputEl.value = prompt;
+            aiInputEl.focus();
+          }
+          handleGeneratePlan(prompt);
+        });
+      });
+
       const applyButton = $('#applyDrafts', live);
       if (applyButton) applyButton.addEventListener('click', approveProposal);
 
-      const aiGenerate = $('#aiGenerate', live);
+      const aiComposerForm = $('#aiComposerForm', live);
       const aiInput = $('#aiInput', live);
       const aiMic = $('#aiMic', live);
       const aiPlus = $('#aiPlus', live);
 
-      if (aiGenerate) aiGenerate.addEventListener('click', handleGeneratePlan);
-      if (aiInput) {
-        aiInput.addEventListener('keydown', (event) => {
-          if (event.key !== 'Enter') return;
-          if (event.isComposing || event.keyCode === 229) return;
+      if (aiComposerForm) {
+        aiComposerForm.addEventListener('submit', (event) => {
           event.preventDefault();
           handleGeneratePlan();
         });
       }
+      if (aiInput) {
+        aiInput.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            if (event.isComposing || event.keyCode === 229) return;
+            if (aiComposerForm && typeof aiComposerForm.requestSubmit === 'function') {
+              aiComposerForm.requestSubmit();
+            } else {
+              handleGeneratePlan();
+            }
+          }
+        });
+      }
       if (aiPlus && aiInput) {
         aiPlus.addEventListener('click', () => {
-          aiInput.focus();
-          if (state.proposal) {
-            showToast('Type a change to refine the current AI draft.');
+          if (state.chatMessages.length > 0 || state.proposal) {
+            state.chatMessages = [];
+            state.proposal = null;
+            setAiError('');
+            renderLiveAI();
+            showToast('Started a fresh Stratum AI session.');
           }
+          aiInput.focus();
         });
       }
       if (aiMic) aiMic.addEventListener('click', toggleVoiceInput);
@@ -3884,68 +4399,55 @@
 
       const pushBtn = $('#pushBtn', goalsScreen);
       if (pushBtn) pushBtn.addEventListener('click', handlePushGoalsToSchedule);
+
+      const goalsAiPlanBtn = $('#goalsAiPlanBtn', goalsScreen);
+      if (goalsAiPlanBtn) {
+        goalsAiPlanBtn.addEventListener('click', () => {
+          const nextM = state.goals.milestones.find((m) => !m.done);
+          const seed = nextM
+            ? `Help me make real progress on "${nextM.title}" for my yearly goal "${state.goals.title}" today.`
+            : `Help me plan focused blocks today to advance "${state.goals.title}".`;
+          switchView('view-live-ai');
+          const aiInputEl = $('#aiInput');
+          if (aiInputEl) {
+            aiInputEl.value = seed;
+            requestAnimationFrame(() => aiInputEl.focus({ preventScroll: true }));
+          }
+        });
+      }
     }
 
-    // 06 · Profile & Settings events
+    // Shared Profile Edit opener (used by both Profile & Settings pages)
+    const profileEditModal = $('#profileEditModal');
+    const openProfileEdit = () => {
+      const nameIn = $('#profileNameInput');
+      const emailIn = $('#profileEmailInput');
+      if (nameIn) nameIn.value = state.settings.userName;
+      if (emailIn) emailIn.value = state.settings.userEmail || DEFAULT_SETTINGS.userEmail;
+      openInPhoneModal(profileEditModal, nameIn);
+    };
+
+    // 06 · Profile events
     if (profile) {
-      const backupBtn = $('#backupBtn', profile);
-      if (backupBtn) backupBtn.addEventListener('click', () => handleExportJson(backupBtn));
-
-      const saveBackup = $('#saveBackup', profile);
-      if (saveBackup) saveBackup.addEventListener('click', () => handleExportJson());
-
-      const restoreBackup = $('#restoreBackup', profile);
-      const importInput = $('#importFileInput', profile);
-      if (restoreBackup && importInput) {
-        restoreBackup.addEventListener('click', () => importInput.click());
-        importInput.addEventListener('change', handleImportFile);
-      }
-
-      const spacingRow = $('#spacingRow', profile);
-      if (spacingRow) {
-        spacingRow.addEventListener('click', () => {
-          state.settings.timelineSpacing = state.settings.timelineSpacing === 'Airy' ? 'Compact' : 'Airy';
-          saveSettings();
-          renderProfile();
-          renderSchedule();
-          showToast(`Timeline spacing set to ${state.settings.timelineSpacing}.`);
-        });
-      }
-
-      // Reminder switches
-      const bindReminder = (id, key, label) => {
-        const sw = $(id, profile);
-        if (!sw) return;
-        switchHandlers.set(sw, (on) => {
-          state.settings.reminders[key] = on;
-          saveSettings();
-          showToast(`${label} ${on ? 'enabled' : 'paused'}.`);
-        });
-      };
-      bindReminder('#remPlanReady', 'planReady', 'Morning plan alert');
-      bindReminder('#remNudges', 'nudges', 'Time-block nudges');
-      bindReminder('#remEvening', 'eveningReset', 'Evening reset');
-
-      // Profile edit triggers
-      const profileEditModal = $('#profileEditModal');
-      const openProfileEdit = () => {
-        const nameIn = $('#profileNameInput');
-        const modelIn = $('#profileModelInput');
-        if (nameIn) nameIn.value = state.settings.userName;
-        if (modelIn) modelIn.value = state.model;
-        openInPhoneModal(profileEditModal, nameIn);
-      };
-      const editIconBtn = $('#editProfileIconBtn', profile);
       const editBtn = $('#editProfileBtn', profile);
-      if (editIconBtn) editIconBtn.addEventListener('click', openProfileEdit);
       if (editBtn) editBtn.addEventListener('click', openProfileEdit);
 
-      // Analytics, Achievements, Reviews & Feedback triggers
-      const openAnalyticsBtn = $('#openAnalyticsBtn', profile);
-      if (openAnalyticsBtn) openAnalyticsBtn.addEventListener('click', openAnalyticsModal);
+      const planModal = $('#planModal');
+      const openUpgradeBtn = $('#openUpgradeBtn', profile);
+      const openPlanBtn = $('#openPlanBtn', profile);
+      if (openUpgradeBtn && planModal) openUpgradeBtn.addEventListener('click', () => openInPhoneModal(planModal));
+      if (openPlanBtn && planModal) openPlanBtn.addEventListener('click', () => openInPhoneModal(planModal));
 
       const openAchievementsBtn = $('#openAchievementsBtn', profile);
       if (openAchievementsBtn) openAchievementsBtn.addEventListener('click', openAchievementsModal);
+
+      const helpModal = $('#helpModal');
+      const openHelpBtn = $('#openHelpBtn', profile);
+      if (openHelpBtn && helpModal) openHelpBtn.addEventListener('click', () => openInPhoneModal(helpModal));
+
+      const privacyModal = $('#privacyModal');
+      const openPrivacyBtn = $('#openPrivacyBtn', profile);
+      if (openPrivacyBtn && privacyModal) openPrivacyBtn.addEventListener('click', () => openInPhoneModal(privacyModal));
 
       const feedbackModal = $('#feedbackModal');
       const openFeedbackBtn = $('#openFeedbackBtn', profile);
@@ -3958,46 +4460,97 @@
           openInPhoneModal(feedbackModal, $('#feedbackRating1'));
         });
       }
+    }
+
+    // 07 · Dedicated Settings page events
+    if (settingsScreen) {
+      const settingsEditBtn = $('#settingsEditProfileBtn', settingsScreen);
+      if (settingsEditBtn) settingsEditBtn.addEventListener('click', openProfileEdit);
+
+      const backupBtn = $('#backupBtn', settingsScreen);
+      if (backupBtn) backupBtn.addEventListener('click', () => handleExportJson(backupBtn));
+
+      const saveBackup = $('#saveBackup', settingsScreen);
+      if (saveBackup) saveBackup.addEventListener('click', () => handleExportJson());
+
+      const restoreBackup = $('#restoreBackup', settingsScreen);
+      const importInput = $('#importFileInput', settingsScreen);
+      if (restoreBackup && importInput) {
+        restoreBackup.addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', handleImportFile);
+      }
+
+      const spacingRow = $('#spacingRow', settingsScreen);
+      if (spacingRow) {
+        spacingRow.addEventListener('click', () => {
+          state.settings.timelineSpacing = state.settings.timelineSpacing === 'Airy' ? 'Compact' : 'Airy';
+          saveSettings();
+          renderSettings();
+          renderSchedule();
+          showToast(`Timeline spacing set to ${state.settings.timelineSpacing}.`);
+        });
+      }
+
+      const frameworkRow = $('#settingsFrameworkRow', settingsScreen);
+      if (frameworkRow) {
+        const fwOrder = ['freeform', 'okrs', '12week', 'timeblocking'];
+        frameworkRow.addEventListener('click', () => {
+          const curIdx = fwOrder.indexOf(state.settings.framework);
+          const nextFw = fwOrder[(curIdx + 1) % fwOrder.length];
+          state.settings.framework = nextFw;
+          saveSettings();
+          renderSettings();
+          renderLiveAI();
+          showToast(`Planning style set to ${FRAMEWORK_LABELS[nextFw]}.`);
+        });
+      }
+
+      // Reminder switches
+      const bindReminder = (id, key, label) => {
+        const sw = $(id, settingsScreen);
+        if (!sw) return;
+        switchHandlers.set(sw, (on) => {
+          state.settings.reminders[key] = on;
+          saveSettings();
+          showToast(`${label} ${on ? 'enabled' : 'paused'}.`);
+        });
+      };
+      bindReminder('#remPlanReady', 'planReady', 'Morning plan alert');
+      bindReminder('#remNudges', 'nudges', 'Time-block nudges');
+      bindReminder('#remEvening', 'eveningReset', 'Evening reset');
 
       const clearModal = $('#clearModal');
-      const clearBtn = $('#clearData', profile);
+      const clearBtn = $('#clearData', settingsScreen);
       const clearCancel = $('#clearCancel');
       if (clearBtn && clearModal) {
         clearBtn.addEventListener('click', () => openInPhoneModal(clearModal, clearCancel));
       }
     }
 
+    const planNotifyBtn = $('#planNotifyBtn');
+    const planModal = $('#planModal');
+    if (planNotifyBtn) {
+      planNotifyBtn.addEventListener('click', () => {
+        closeInPhoneModal(planModal);
+        showToast("You're on the Stratum Pro early access list!");
+      });
+    }
+
     // Shared Profile / Feedback / Clear modals (mounted on #appShell)
-    const profileEditModal = $('#profileEditModal');
     const profileEditForm = $('#profileEditForm');
     if (profileEditForm) {
       profileEditForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const nameIn = $('#profileNameInput');
-        const modelIn = $('#profileModelInput');
+        const emailIn = $('#profileEmailInput');
         const nextName = nameIn ? nameIn.value.trim().slice(0, 40) : '';
-        const nextModel = modelIn ? modelIn.value.trim() : '';
+        const nextEmail = emailIn ? emailIn.value.trim().slice(0, 80) : '';
         if (nextName) state.settings.userName = nextName;
-        if (nextModel && /^[a-zA-Z0-9._-]+$/.test(nextModel)) {
-          state.model = nextModel;
-          safeSetStorage(STORAGE_KEYS.model, state.model);
-        }
+        if (nextEmail) state.settings.userEmail = nextEmail;
         saveSettings();
         closeInPhoneModal(profileEditModal);
         renderAll();
-        showToast('Profile & AI settings saved.');
-      });
-    }
-
-    const resetModelBtn = $('#profileModelResetBtn');
-    if (resetModelBtn) {
-      resetModelBtn.addEventListener('click', () => {
-        state.model = DEFAULT_MODEL;
-        safeSetStorage(STORAGE_KEYS.model, DEFAULT_MODEL);
-        const modelIn = $('#profileModelInput');
-        if (modelIn) modelIn.value = DEFAULT_MODEL;
-        renderProfile();
-        showToast(`Model reset to ${DEFAULT_MODEL}.`);
+        showToast('Profile updated.');
       });
     }
 
@@ -4049,7 +4602,6 @@
     const toggleLightDark = () => {
       setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
     };
-    if (themeToggle) themeToggle.addEventListener('click', toggleLightDark);
     if (sidebarThemeToggle) sidebarThemeToggle.addEventListener('click', toggleLightDark);
     themeSegButtons.forEach((button) => {
       button.addEventListener('click', () => setTheme((button.dataset.theme || '').toLowerCase()));
