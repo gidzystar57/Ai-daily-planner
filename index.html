@@ -101,7 +101,7 @@
         <svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Stratum AI</span>
       </button>
       <button class="side-nav-btn" type="button" data-view="view-goals">
-        <svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Yearly Goals</span>
+        <svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Evaluation</span>
       </button>
       <button class="side-nav-btn" type="button" data-view="view-profile">
         <svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span>Profile</span>
@@ -201,25 +201,25 @@
           </div>
         </div>
 
-        <!-- Compact Horizontal Yearly / Monthly Goals Overview Card -->
-        <section class="card home-goals-card" id="homeGoalsCard" aria-labelledby="homeGoalsTitle">
-          <div class="home-goals-top">
-            <div class="home-goals-copy">
-              <div class="home-goals-eyebrow">
-                <span class="mini-label" id="homeGoalsYearLabel">2027 Vision · Yearly Goal</span>
-                <span class="status-pill home-goals-status"><i aria-hidden="true"></i>On track</span>
-              </div>
-              <h2 class="home-goals-title" id="homeGoalsTitle">Launch AI Planner v1</h2>
+        <!-- Dual-State Yearly Goal Tracker (under Top Priorities Bento) -->
+        <section class="card goals-ticker-card" id="homeGoalsTicker" aria-label="Yearly goals tracker">
+          <div class="goals-ticker-head">
+            <div class="goals-ticker-label-row">
+              <span class="goals-ticker-dot" aria-hidden="true"></span>
+              <span class="mini-label" id="goalsTickerEyebrow">2027 Yearly Goals</span>
             </div>
-            <button class="home-goals-link" type="button" data-view="view-goals" aria-label="Open Yearly Goals">
-              <span class="home-goals-pct" id="homeGoalsPct">62<span>%</span></span>
-              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+            <button class="goals-ticker-btn" id="homeAddGoalsBtn" type="button">
+              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-plus"/></svg>
+              <span>Add Goals</span>
+            </button>
+            <button class="goals-ticker-eval-link" id="homeTickerEvalLink" type="button" data-view="view-goals" hidden>
+              <span>Evaluation</span>
+              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg>
             </button>
           </div>
-          <div class="bar home-goals-bar" id="homeGoalsBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Yearly goal progress">
-            <span class="bar-fill" id="homeGoalsBarFill"></span>
+          <div class="goals-ticker-viewport" id="goalsTickerViewport">
+            <div class="goals-ticker-track" id="goalsTickerTrack"></div>
           </div>
-          <div class="home-goals-milestones no-scrollbar" id="homeGoalsMilestones" aria-label="Monthly milestones"></div>
         </section>
       </div>
     </section>
@@ -356,10 +356,10 @@
         </button>
       </div>
 
-      <form class="ai-composer" id="aiComposerForm" novalidate>
+      <form class="ai-composer ai-dock" id="aiComposerForm" novalidate>
         <label class="sr-only" for="aiInput">Message Stratum AI</label>
-        <textarea class="ai-composer-input" id="aiInput" rows="2" placeholder="Dump your raw thoughts, meetings, or priorities…" enterkeyhint="send"></textarea>
-        <div class="ai-composer-bar">
+        <textarea class="ai-composer-input" id="aiInput" rows="2" placeholder="Tell Stratum AI about your day — paste raw thoughts or tap the mic to talk." enterkeyhint="send"></textarea>
+        <div class="ai-composer-bar ai-tools">
           <div class="ai-composer-left">
             <button class="ai-util-btn" id="aiPlus" type="button" aria-label="Start a fresh planning prompt" title="New prompt">
               <svg class="ic ic-sm" aria-hidden="true"><use href="#i-plus"/></svg>
@@ -372,29 +372,35 @@
             <button class="ai-mic" id="aiMic" type="button" aria-label="Start voice-to-text input" aria-pressed="false" title="Voice input">
               <svg class="ic ic-sm" aria-hidden="true"><use href="#i-mic"/></svg>
             </button>
-            <button class="ai-send-btn" id="aiGenerate" type="submit" aria-label="Send to Stratum AI" title="Send">
-              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-send"/></svg>
+            <button class="ai-generate-btn" id="aiGenerate" type="submit" aria-label="Send to Stratum AI" title="Generate Plan">
+              <span>Generate Plan</span>
             </button>
           </div>
         </div>
       </form>
     </section>
 
-    <!-- VIEW 04 · YEARLY GOALS CASCADE -->
-    <section class="app-view goals-screen" id="view-goals" aria-label="Yearly Goals" hidden>
+    <!-- VIEW 04 · EVALUATION (YEARLY GOALS CASCADE) -->
+    <section class="app-view goals-screen" id="view-goals" aria-label="Evaluation" hidden>
       <div class="view-scroll goals-main no-scrollbar">
         <header class="goals-head">
           <button class="icon-btn" type="button" data-view="view-home" aria-label="Back to Home"><svg class="ic ic-sm"><use href="#i-chevron-left"/></svg></button>
           <div class="head-copy">
-            <div class="eyebrow">2027 · Goal cascade</div>
-            <h1>Yearly Goals</h1>
+            <div class="eyebrow">2027 · Goal evaluation</div>
+            <h1>Evaluation</h1>
           </div>
-          <span class="year-pill" id="goalYearPill">2027</span>
+          <div class="goals-head-actions">
+            <button class="eval-manage-btn" id="evalManageGoalsBtn" type="button" aria-label="Manage yearly goals" title="Manage yearly goals">
+              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-plus"/></svg>
+              <span>Manage Goals</span>
+            </button>
+            <span class="year-pill" id="goalYearPill">2027</span>
+          </div>
         </header>
 
         <section class="card goal-hero" aria-labelledby="goalTitle">
           <div class="goal-top">
-            <span class="mini-label">Yearly goal</span>
+            <span class="mini-label">Primary yearly goal</span>
             <span class="status-pill"><i aria-hidden="true"></i>On track</span>
           </div>
           <div class="goal-title-row">
@@ -426,7 +432,7 @@
           <div class="goals-ai-head">
             <span class="goals-ai-badge" aria-hidden="true"><svg class="ic ic-xs"><use href="#i-sparkle"/></svg></span>
             <div class="goals-ai-copy">
-              <span class="mini-label">Stratum AI</span>
+              <span class="mini-label">Stratum AI Evaluation</span>
               <h2 id="goalsAiTitle">Keep your goals on track</h2>
             </div>
             <button class="goals-ai-cta" id="goalsAiPlanBtn" type="button">Co-plan</button>
@@ -501,31 +507,33 @@
             </div>
           </section>
 
-          <!-- Upgrade to Pro Dark Banner Card -->
-          <section class="pro-banner" aria-labelledby="proBannerTitle">
-            <div class="pro-banner-copy">
-              <span class="pro-badge"><svg class="ic ic-xs" aria-hidden="true"><use href="#i-crown"/></svg>Stratum Pro</span>
-              <h2 id="proBannerTitle">Upgrade to Pro</h2>
-              <p>Unlock unlimited Stratum AI sessions, deep goal analytics &amp; instant cloud backup.</p>
+          <!-- Gamma-Style Dark Upgrade to Pro Banner Card -->
+          <section class="pro-card" aria-labelledby="proBannerTitle">
+            <div class="pro-top">
+              <span class="pro-badge" aria-hidden="true"><svg class="ic"><use href="#i-bolt"/></svg></span>
+              <div class="pro-copy">
+                <h2 id="proBannerTitle">Upgrade to Pro</h2>
+                <p>Unlimited Stratum AI plans, voice notes and instant cloud sync across your devices.</p>
+              </div>
             </div>
-            <button class="pro-upgrade-btn" id="openUpgradeBtn" type="button">
-              <span>Upgrade</span>
-              <svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+            <button class="pro-btn" id="openUpgradeBtn" type="button">
+              <span>Upgrade to Pro</span>
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-right"/></svg>
             </button>
           </section>
 
-          <!-- Primary Profile Menu Group -->
-          <section class="card list-card" aria-label="Account menu">
-            <button class="list-row" type="button" data-view="view-settings">
-              <span class="list-icon work"><svg class="ic"><use href="#i-settings"/></svg></span>
-              <span class="list-name">Settings</span>
-              <span class="list-val">Preferences &amp; data</span>
+          <!-- Group 1 · Your Planner (Gamma Structure) -->
+          <section class="card list-card" aria-label="Your planner">
+            <button class="list-row" id="openGoalsManagerBtn" type="button">
+              <span class="list-icon work"><svg class="ic"><use href="#i-target"/></svg></span>
+              <span class="list-name">Goals</span>
+              <span class="list-val" id="profileGoalsCount">Add goals</span>
               <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
             </button>
-            <button class="list-row" id="openPlanBtn" type="button">
-              <span class="list-icon learning"><svg class="ic"><use href="#i-crown"/></svg></span>
-              <span class="list-name">Plan &amp; Subscription</span>
-              <span class="list-val" id="profilePlanVal">Free</span>
+            <button class="list-row" id="openAnalyticsBtn" type="button">
+              <span class="list-icon learning"><svg class="ic"><use href="#i-chart"/></svg></span>
+              <span class="list-name">Statistics &amp; Analytics</span>
+              <span class="list-val" id="profileAnalyticsVal">This week</span>
               <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
             </button>
             <button class="list-row" id="openAchievementsBtn" type="button">
@@ -536,21 +544,20 @@
             </button>
           </section>
 
-          <!-- Theme Control Directly on Profile -->
-          <section class="card settings-card profile-theme-card" aria-labelledby="profileThemeTitle">
-            <div class="set-head">
-              <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
-              <h2 id="profileThemeTitle">Theme</h2>
-            </div>
-            <div class="segmented theme-seg" role="group" aria-label="Theme">
-              <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
-              <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
-              <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
-            </div>
-          </section>
-
-          <!-- Support, Privacy & Feedback Group -->
-          <section class="card list-card" aria-label="Support and legal">
+          <!-- Group 2 · Settings, Subscription, Help & Feedback -->
+          <section class="card list-card" aria-label="Settings, help and feedback">
+            <button class="list-row" type="button" data-view="view-settings">
+              <span class="list-icon neutral"><svg class="ic"><use href="#i-settings"/></svg></span>
+              <span class="list-name">Settings</span>
+              <span class="list-val">Alerts, schedule, data</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
+            <button class="list-row" id="openPlanBtn" type="button">
+              <span class="list-icon learning"><svg class="ic"><use href="#i-crown"/></svg></span>
+              <span class="list-name">Plan &amp; Subscription</span>
+              <span class="list-val" id="profilePlanVal">Free</span>
+              <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+            </button>
             <button class="list-row" id="openHelpBtn" type="button">
               <span class="list-icon work"><svg class="ic"><use href="#i-help"/></svg></span>
               <span class="list-name">Help &amp; Support</span>
@@ -562,11 +569,24 @@
               <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
             </button>
             <button class="list-row" id="openFeedbackBtn" type="button">
-              <span class="list-icon danger"><svg class="ic"><use href="#i-message"/></svg></span>
+              <span class="list-icon creative"><svg class="ic"><use href="#i-message"/></svg></span>
               <span class="list-name">Feedback &amp; Reviews</span>
               <span class="list-val">Rate app</span>
               <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
             </button>
+          </section>
+
+          <!-- Theme Control Directly on Profile -->
+          <section class="card settings-card profile-theme-card" aria-labelledby="profileThemeTitle">
+            <div class="set-head">
+              <span class="set-icon"><svg class="ic"><use href="#i-palette"/></svg></span>
+              <h2 id="profileThemeTitle">Appearance</h2>
+            </div>
+            <div class="segmented theme-seg" role="group" aria-label="Theme">
+              <button type="button" class="is-active" data-theme="Light" aria-pressed="true">Light</button>
+              <button type="button" data-theme="Dark" aria-pressed="false">Dark</button>
+              <button type="button" data-theme="Auto" aria-pressed="false">Auto</button>
+            </div>
           </section>
         </div>
       </div>
@@ -587,47 +607,114 @@
 
         <div class="profile-grid settings-grid">
           <div class="profile-col">
+            <!-- Profile & Schedule Preferences -->
             <section class="card settings-card" aria-labelledby="genPrefTitle">
               <div class="set-head">
                 <span class="set-icon"><svg class="ic"><use href="#i-settings"/></svg></span>
-                <h2 id="genPrefTitle">General &amp; Account</h2>
+                <h2 id="genPrefTitle">Profile &amp; Schedule</h2>
               </div>
-              <div class="data-list">
-                <button class="data-row" id="settingsEditProfileBtn" type="button">
-                  <span class="data-icon"><svg class="ic"><use href="#i-user"/></svg></span>
-                  <span>Profile details</span>
-                  <span class="list-val" id="settingsNameVal">Gideon</span>
-                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-                </button>
-                <button class="data-row" id="spacingRow" type="button" aria-label="Change timeline spacing">
-                  <span class="data-icon"><svg class="ic"><use href="#i-clock"/></svg></span>
-                  <span id="spacingText">Timeline spacing: <b>Airy</b></span>
-                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-                </button>
-                <button class="data-row" id="settingsFrameworkRow" type="button" aria-label="Change default planning framework">
-                  <span class="data-icon"><svg class="ic"><use href="#i-sparkle"/></svg></span>
-                  <span id="settingsFrameworkText">Planning style: <b>12-Week Year</b></span>
-                  <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
-                </button>
+
+              <button class="data-row settings-profile-row" id="settingsEditProfileBtn" type="button">
+                <span class="data-icon"><svg class="ic"><use href="#i-user"/></svg></span>
+                <span class="settings-row-copy">
+                  <span class="settings-row-title">Edit profile details</span>
+                  <span class="settings-row-sub" id="settingsProfileSummary">Gideon · Morning focus</span>
+                </span>
+                <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
+              </button>
+
+              <div class="pref-group">
+                <div class="pref-head">
+                  <span class="toggle-title">Timeline spacing</span>
+                  <span class="pref-hint">Density of your 24-hour schedule</span>
+                </div>
+                <div class="segmented spacing-seg" role="group" aria-label="Timeline spacing">
+                  <button type="button" class="is-active" data-spacing="Airy" aria-pressed="true">Airy</button>
+                  <button type="button" data-spacing="Compact" aria-pressed="false">Compact</button>
+                </div>
+              </div>
+
+              <div class="pref-group">
+                <div class="pref-head">
+                  <span class="toggle-title">Default planning style</span>
+                  <span class="pref-hint">Used by Stratum AI when drafting days</span>
+                </div>
+                <div class="pref-pills" role="group" aria-label="Default planning style">
+                  <button class="pref-pill" type="button" data-pref-fw="freeform" aria-pressed="false">Freeform</button>
+                  <button class="pref-pill" type="button" data-pref-fw="okrs" aria-pressed="false">OKRs</button>
+                  <button class="pref-pill is-active" type="button" data-pref-fw="12week" aria-pressed="true">12-Week Year</button>
+                  <button class="pref-pill" type="button" data-pref-fw="timeblocking" aria-pressed="false">Time-Blocking</button>
+                </div>
               </div>
             </section>
 
+            <!-- Configurable Offline-First Reminders & Alerts -->
             <section class="card settings-card" aria-labelledby="remTitle">
-              <div class="set-head">
-                <span class="set-icon"><svg class="ic"><use href="#i-bell"/></svg></span>
-                <h2 id="remTitle">Reminders &amp; Alerts</h2>
+              <div class="set-head set-head--between">
+                <div class="set-head-left">
+                  <span class="set-icon"><svg class="ic"><use href="#i-bell"/></svg></span>
+                  <h2 id="remTitle">Reminders &amp; Alerts</h2>
+                </div>
+                <button class="test-alert-btn" id="testAlertBtn" type="button">
+                  <svg class="ic ic-xs" aria-hidden="true"><use href="#i-play"/></svg>
+                  <span>Test alert</span>
+                </button>
               </div>
-              <div class="toggle-row">
-                <div><div class="toggle-title">Plan is ready</div><div class="toggle-sub">7:30 AM</div></div>
-                <button class="switch is-on" id="remPlanReady" type="button" role="switch" aria-checked="true" aria-label="Plan is ready reminder"><span></span></button>
+
+              <div class="pref-group pref-group--first">
+                <div class="pref-head">
+                  <span class="toggle-title">Pre-task nudge buffer</span>
+                  <span class="pref-hint">Remind me before a scheduled block starts</span>
+                </div>
+                <div class="pref-pills" role="group" aria-label="Pre-task nudge buffer">
+                  <button class="pref-pill" type="button" data-nudge-min="0" aria-pressed="false">Off</button>
+                  <button class="pref-pill" type="button" data-nudge-min="5" aria-pressed="false">5 min</button>
+                  <button class="pref-pill is-active" type="button" data-nudge-min="10" aria-pressed="true">10 min</button>
+                  <button class="pref-pill" type="button" data-nudge-min="15" aria-pressed="false">15 min</button>
+                </div>
               </div>
+
               <div class="toggle-row">
-                <div><div class="toggle-title">Time-block nudges</div><div class="toggle-sub">10 min before</div></div>
-                <button class="switch is-on" id="remNudges" type="button" role="switch" aria-checked="true" aria-label="Time-block nudges"><span></span></button>
+                <div>
+                  <div class="toggle-title">Start-time alert</div>
+                  <div class="toggle-sub">Pop-up pill, vibration &amp; offline audio at task start</div>
+                </div>
+                <button class="switch is-on" id="remStartAlert" type="button" role="switch" aria-checked="true" aria-label="Start-time alert"><span></span></button>
               </div>
-              <div class="toggle-row">
-                <div><div class="toggle-title">Evening reset</div><div class="toggle-sub">9:30 PM</div></div>
-                <button class="switch" id="remEvening" type="button" role="switch" aria-checked="false" aria-label="Evening reset reminder"><span></span></button>
+
+              <div class="pref-group" id="alertModeGroup">
+                <div class="pref-head">
+                  <span class="toggle-title">Alert delivery (works offline)</span>
+                  <span class="pref-hint">Uses on-device speech &amp; synthesized tones · 0 KB bloat</span>
+                </div>
+                <div class="pref-pills" role="group" aria-label="Alert delivery mode">
+                  <button class="pref-pill" type="button" data-alert-mode="voice" aria-pressed="false">On-Device Voice</button>
+                  <button class="pref-pill" type="button" data-alert-mode="alarm" aria-pressed="false">Alarm Tone</button>
+                  <button class="pref-pill is-active" type="button" data-alert-mode="both" aria-pressed="true">Voice + Alarm</button>
+                  <button class="pref-pill" type="button" data-alert-mode="vibrate" aria-pressed="false">Vibrate Only</button>
+                </div>
+              </div>
+
+              <div class="toggle-row toggle-row--time">
+                <div>
+                  <div class="toggle-title">Plan is ready</div>
+                  <div class="toggle-sub">Morning check-in reminder</div>
+                </div>
+                <div class="toggle-controls">
+                  <input class="time-input-pill" id="remPlanReadyTime" type="time" value="07:30" aria-label="Plan is ready time">
+                  <button class="switch is-on" id="remPlanReady" type="button" role="switch" aria-checked="true" aria-label="Plan is ready reminder"><span></span></button>
+                </div>
+              </div>
+
+              <div class="toggle-row toggle-row--time">
+                <div>
+                  <div class="toggle-title">Evening reset</div>
+                  <div class="toggle-sub">Daily reflection &amp; carry-over nudge</div>
+                </div>
+                <div class="toggle-controls">
+                  <input class="time-input-pill" id="remEveningTime" type="time" value="21:30" aria-label="Evening reset time">
+                  <button class="switch" id="remEvening" type="button" role="switch" aria-checked="false" aria-label="Evening reset reminder"><span></span></button>
+                </div>
               </div>
             </section>
           </div>
@@ -643,7 +730,6 @@
                   <div class="sync-line" id="pwaSyncLine"><span class="sync-dot" aria-hidden="true"></span><span>Saved on this device · Offline ready</span></div>
                   <div class="sync-meta" id="syncMeta">Saved locally · Export anytime</div>
                 </div>
-                <button class="drive-btn" id="backupBtn" type="button"><svg class="ic ic-xs"><use href="#i-cloud"/></svg><span>Back up now</span></button>
               </div>
               <div class="data-list">
                 <button class="data-row" id="installPwaRow" type="button" hidden>
@@ -653,7 +739,7 @@
                 </button>
                 <button class="data-row" id="saveBackup" type="button">
                   <span class="data-icon"><svg class="ic"><use href="#i-download"/></svg></span>
-                  <span>Save a backup file</span>
+                  <span>Export backup file (JSON)</span>
                   <svg class="ic row-chev"><use href="#i-chevron-right"/></svg>
                 </button>
                 <button class="data-row" id="restoreBackup" type="button">
@@ -682,7 +768,7 @@
       <button class="dock-btn is-active" type="button" data-view="view-home" aria-label="Home" aria-current="page"><svg class="ic"><use href="#i-home"/></svg></button>
       <button class="dock-btn" type="button" data-view="view-schedule" aria-label="Schedule"><svg class="ic"><use href="#i-clock"/></svg></button>
       <button class="dock-plus" id="fabBookBtn" type="button" aria-label="Open Stratum AI Co-Planner"><svg class="ic"><use href="#i-plus"/></svg></button>
-      <button class="dock-btn" type="button" data-view="view-goals" aria-label="Yearly goals"><svg class="ic"><use href="#i-chart"/></svg></button>
+      <button class="dock-btn" type="button" data-view="view-goals" aria-label="Evaluation"><svg class="ic"><use href="#i-chart"/></svg></button>
       <button class="dock-btn" type="button" data-view="view-profile" aria-label="Profile"><svg class="ic"><use href="#i-user"/></svg></button>
     </nav>
   </div>
@@ -915,11 +1001,65 @@
           <label for="profileEmailInput">Email address</label>
           <input class="modal-input" id="profileEmailInput" name="userEmail" type="email" maxlength="80" placeholder="you@stratum.app" autocomplete="email">
         </div>
+        <div class="modal-row-2">
+          <div class="modal-field">
+            <label for="profileDobInput">Date of birth</label>
+            <input class="modal-input" id="profileDobInput" name="dob" type="date">
+          </div>
+          <div class="modal-field">
+            <label for="profileFocusInput">Focus window</label>
+            <select class="modal-select" id="profileFocusInput" name="focusWindow">
+              <option value="Morning">Morning</option>
+              <option value="Midday">Midday</option>
+              <option value="Evening">Evening</option>
+              <option value="Flexible">Flexible</option>
+            </select>
+          </div>
+        </div>
         <div class="modal-actions">
           <button class="modal-cancel" type="button" data-modal-close>Cancel</button>
           <button class="modal-primary" type="submit">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Yearly Goals Manager Modal -->
+  <div class="modal" id="yearlyGoalsModal" hidden>
+    <button class="modal-backdrop" type="button" data-modal-close aria-label="Close yearly goals manager"></button>
+    <div class="modal-card modal-card--sheet" role="dialog" aria-modal="true" aria-labelledby="yearlyGoalsModalTitle">
+      <div class="modal-head-row">
+        <h3 id="yearlyGoalsModalTitle">Yearly Goals</h3>
+        <button class="icon-btn" type="button" data-modal-close aria-label="Close"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <form class="modal-form" id="yearlyGoalForm" novalidate>
+        <div class="modal-field">
+          <label for="yearlyGoalTitleInput">Add a goal for 2027</label>
+          <input class="modal-input" id="yearlyGoalTitleInput" name="goalTitle" type="text" maxlength="100" placeholder="e.g. Launch Stratum mobile app" required autocomplete="off">
+        </div>
+        <div class="modal-row-2">
+          <div class="modal-field">
+            <label for="yearlyGoalCatInput">Category</label>
+            <select class="modal-select" id="yearlyGoalCatInput" name="goalCategory">
+              <option value="Work">Work</option>
+              <option value="Learning">Learning</option>
+              <option value="Creative">Creative</option>
+              <option value="Personal">Personal</option>
+            </select>
+          </div>
+          <div class="modal-field">
+            <label for="yearlyGoalTargetInput">Target milestone</label>
+            <input class="modal-input" id="yearlyGoalTargetInput" name="goalTarget" type="text" maxlength="32" placeholder="e.g. Q2 2027" autocomplete="off">
+          </div>
+        </div>
+        <div class="modal-status modal-status--error" id="yearlyGoalFormError" role="alert" hidden></div>
+        <button class="modal-primary yg-add-submit" type="submit">Add Yearly Goal</button>
+      </form>
+      <div class="yg-list-head">
+        <span class="mini-label">Active goals</span>
+        <span class="yg-list-count" id="yearlyGoalsCountLabel">0 set</span>
+      </div>
+      <div class="modal-scroll no-scrollbar yg-list" id="yearlyGoalsList"></div>
     </div>
   </div>
 
@@ -942,7 +1082,7 @@
         </div>
         <div class="plan-tier-card plan-tier-card--pro">
           <div class="plan-tier-top">
-            <span class="pro-badge"><svg class="ic ic-xs" aria-hidden="true"><use href="#i-crown"/></svg>Stratum Pro</span>
+            <span class="pro-badge-pill"><svg class="ic ic-xs" aria-hidden="true"><use href="#i-crown"/></svg>Stratum Pro</span>
             <span class="plan-price">Coming soon</span>
           </div>
           <h4>Unlimited Stratum AI &amp; Sync</h4>
@@ -971,8 +1111,8 @@
           <p>Tap the center red <strong>+</strong> button anytime to open Stratum AI. Type or speak raw thoughts, refine the proposed blocks, then apply them straight to your timeline.</p>
         </div>
         <div class="info-card">
-          <h4>Booking future dates</h4>
-          <p>Inside Stratum AI, tap <strong>Book a future date</strong> to reserve recurring or one-off sessions on any upcoming day.</p>
+          <h4>Offline alerts &amp; voice reminders</h4>
+          <p>Open <strong>Profile &rarr; Settings &rarr; Reminders &amp; Alerts</strong> to choose a 5, 10, or 15-minute pre-task nudge and pick on-device voice or synthesized alarms that work even without internet.</p>
         </div>
         <div class="info-card">
           <h4>Backups &amp; offline mode</h4>
@@ -1081,6 +1221,29 @@
           </div>
         </form>
       </div>
+    </div>
+  </div>
+
+  <!-- DYNAMIC-ISLAND STYLE TOP ALERT PILL (OFFLINE REMINDERS) -->
+  <div class="alert-island" id="alertIsland" role="alertdialog" aria-live="assertive" aria-labelledby="alertIslandTitle" hidden>
+    <div class="alert-island-top">
+      <span class="alert-island-icon" aria-hidden="true"><svg class="ic ic-sm"><use href="#i-bell"/></svg></span>
+      <div class="alert-island-copy">
+        <div class="alert-island-meta">
+          <span class="alert-island-badge" id="alertIslandBadge">Starting now</span>
+          <span class="alert-island-time" id="alertIslandTime">09:00 AM</span>
+        </div>
+        <div class="alert-island-title" id="alertIslandTitle">Deep work session</div>
+      </div>
+      <button class="alert-island-close" id="alertDismissBtn" type="button" aria-label="Dismiss alert">
+        <svg class="ic ic-xs" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="alert-island-actions">
+      <button class="alert-act-btn alert-act-btn--done" id="alertDoneBtn" type="button">
+        <svg class="ic ic-xs" aria-hidden="true"><use href="#i-check"/></svg><span>Done</span>
+      </button>
+      <button class="alert-act-btn" id="alertSnoozeBtn" type="button">Snooze 5m</button>
     </div>
   </div>
 

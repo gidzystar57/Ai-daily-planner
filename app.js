@@ -93,18 +93,46 @@
     timeblocking: 'Time-Blocking'
   };
 
+  const FOCUS_WINDOWS = ['Morning', 'Midday', 'Evening', 'Flexible'];
+
+  const ALERT_MODE_LABELS = {
+    voice: 'On-Device Voice',
+    alarm: 'Alarm Tone',
+    both: 'Voice + Alarm',
+    vibrate: 'Vibrate Only'
+  };
+
   const DEFAULT_SETTINGS = {
     userName: 'Gideon',
     userEmail: 'gideon@stratum.app',
+    dob: '',
+    focusWindow: 'Morning',
     timelineSpacing: 'Airy',
     framework: '12week',
     reminders: {
       planReady: true,
-      nudges: true,
-      eveningReset: false
+      planReadyTime: '07:30',
+      nudgeMinutes: 10,
+      startAlert: true,
+      alertMode: 'both',
+      eveningReset: false,
+      eveningTime: '21:30'
     },
     lastBackupAt: ''
   };
+
+  function normalizeYearlyGoal(item) {
+    if (!item || typeof item !== 'object') return null;
+    const title = typeof item.title === 'string' ? item.title.trim().slice(0, 100) : '';
+    if (!title) return null;
+    return {
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : makeId('yg'),
+      title,
+      category: normalizeCategory(item.category),
+      target: typeof item.target === 'string' ? item.target.trim().slice(0, 32) : '',
+      done: Boolean(item.done)
+    };
+  }
 
   function getDefaultGoals() {
     const year = new Date().getFullYear();
@@ -113,6 +141,7 @@
       title: 'Launch AI Planner v1',
       targetLabel: `19 Jan ${year}`,
       savedFromLive: false,
+      yearlyGoals: [],
       milestones: [
         { id: 'm1', title: 'Onboarding flow polished', pct: 80, done: true },
         { id: 'm2', title: 'Launch story locked', pct: 45, done: false }
@@ -448,15 +477,25 @@
       try {
         const parsed = JSON.parse(rawSettings);
         if (parsed && typeof parsed === 'object') {
+          const parsedRem = parsed.reminders && typeof parsed.reminders === 'object' ? parsed.reminders : {};
+          const parsedNudge = [0, 5, 10, 15].includes(Number(parsedRem.nudgeMinutes))
+            ? Number(parsedRem.nudgeMinutes)
+            : (parsedRem.nudges === false ? 0 : DEFAULT_SETTINGS.reminders.nudgeMinutes);
           state.settings = {
             userName: typeof parsed.userName === 'string' && parsed.userName.trim() ? parsed.userName.trim().slice(0, 40) : DEFAULT_SETTINGS.userName,
             userEmail: typeof parsed.userEmail === 'string' && parsed.userEmail.trim() ? parsed.userEmail.trim().slice(0, 80) : DEFAULT_SETTINGS.userEmail,
+            dob: typeof parsed.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.dob) ? parsed.dob : '',
+            focusWindow: FOCUS_WINDOWS.includes(parsed.focusWindow) ? parsed.focusWindow : DEFAULT_SETTINGS.focusWindow,
             timelineSpacing: parsed.timelineSpacing === 'Compact' ? 'Compact' : 'Airy',
             framework: FRAMEWORK_HINTS[parsed.framework] ? parsed.framework : DEFAULT_SETTINGS.framework,
             reminders: {
-              planReady: parsed.reminders?.planReady !== false,
-              nudges: parsed.reminders?.nudges !== false,
-              eveningReset: Boolean(parsed.reminders?.eveningReset)
+              planReady: parsedRem.planReady !== false,
+              planReadyTime: TIME_RE.test(parsedRem.planReadyTime || '') ? parsedRem.planReadyTime : DEFAULT_SETTINGS.reminders.planReadyTime,
+              nudgeMinutes: parsedNudge,
+              startAlert: parsedRem.startAlert !== false,
+              alertMode: ALERT_MODE_LABELS[parsedRem.alertMode] ? parsedRem.alertMode : DEFAULT_SETTINGS.reminders.alertMode,
+              eveningReset: Boolean(parsedRem.eveningReset),
+              eveningTime: TIME_RE.test(parsedRem.eveningTime || '') ? parsedRem.eveningTime : DEFAULT_SETTINGS.reminders.eveningTime
             },
             lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : ''
           };
@@ -475,6 +514,9 @@
           state.goals = {
             ...getDefaultGoals(),
             ...parsed,
+            yearlyGoals: Array.isArray(parsed.yearlyGoals)
+              ? parsed.yearlyGoals.map(normalizeYearlyGoal).filter(Boolean)
+              : [],
             milestones: parsed.milestones.map((m) => ({ ...m, title: migrateBrand(m.title) })),
             sprints: parsed.sprints.map((s) => ({ ...s, title: migrateBrand(s.title) })),
             todayTasks: Array.isArray(parsed.todayTasks)
@@ -778,6 +820,7 @@
     if (ringFill) {
       ringFill.style.animation = 'none';
       ringFill.style.strokeDashoffset = offset.toFixed(2);
+      ringFill.style.opacity = pct === 0 ? '0' : '1';
     }
     if (ringNum) {
       ringNum.replaceChildren(document.createTextNode(String(pct)), el('span', { textContent: '%' }));
@@ -800,44 +843,76 @@
     setText('#catCountCreative', counts.Creative);
     setText('#catCountPersonal', counts.Personal);
 
-    // Compact Horizontal Yearly / Monthly Goals Overview Card
-    const g = state.goals;
-    const goalPctVal = computeGoalPercent();
-    const yearLabelEl = $('#homeGoalsYearLabel', home);
-    const titleEl = $('#homeGoalsTitle', home);
-    const pctEl = $('#homeGoalsPct', home);
-    const barEl = $('#homeGoalsBar', home);
-    const barFillEl = $('#homeGoalsBarFill', home);
-    const milestonesWrap = $('#homeGoalsMilestones', home);
+    // Dual-State Yearly Goal Tracker (under Top Priorities Bento)
+    renderHomeGoalsTicker();
+  }
 
-    if (yearLabelEl) yearLabelEl.textContent = `${g.year} Vision · Yearly Goal`;
-    if (titleEl) titleEl.textContent = g.title;
-    if (pctEl) {
-      pctEl.replaceChildren(document.createTextNode(String(goalPctVal)), el('span', { textContent: '%' }));
+  function renderHomeGoalsTicker() {
+    const tickerCard = $('#homeGoalsTicker', home);
+    const track = $('#goalsTickerTrack', home);
+    const eyebrow = $('#goalsTickerEyebrow', home);
+    const addBtn = $('#homeAddGoalsBtn', home);
+    const evalLink = $('#homeTickerEvalLink', home);
+    if (!tickerCard || !track) return;
+
+    const yg = Array.isArray(state.goals.yearlyGoals) ? state.goals.yearlyGoals : [];
+    const hasGoals = yg.length > 0;
+    const year = state.goals.year || new Date().getFullYear();
+
+    tickerCard.classList.toggle('has-goals', hasGoals);
+    if (addBtn) addBtn.hidden = hasGoals;
+    if (evalLink) evalLink.hidden = !hasGoals;
+
+    const buildHalf = (isDuplicate) => {
+      const items = [];
+      if (!hasGoals) {
+        const prompts = [
+          'Set your yearly goals',
+          'You need to set your yearly goals',
+          'Turn big ambitions into daily blocks',
+          `Track your ${year} milestones with Stratum AI`
+        ];
+        prompts.forEach((phrase) => {
+          items.push(
+            el('span', { className: 'ticker-prompt-pill', 'aria-hidden': isDuplicate ? 'true' : null }, [
+              svgUse('#i-sparkle', 'ic'),
+              el('span', { textContent: phrase })
+            ])
+          );
+        });
+      } else {
+        // Ensure smooth wide marquee even with 1-2 goals
+        const repeatFactor = yg.length === 1 ? 3 : (yg.length === 2 ? 2 : 1);
+        for (let r = 0; r < repeatFactor; r++) {
+          yg.forEach((goal) => {
+            const catSlug = normalizeCategory(goal.category).toLowerCase();
+            items.push(
+              el('span', {
+                className: `ticker-goal-pill ${catSlug}${goal.done ? ' is-done' : ''}`,
+                'aria-hidden': isDuplicate ? 'true' : null
+              }, [
+                el('i', { className: 'cat-dot' }),
+                el('span', { className: 'ticker-goal-text', textContent: goal.title }),
+                goal.target ? el('span', { className: 'ticker-goal-target', textContent: `· ${goal.target}` }) : null
+              ])
+            );
+          });
+        }
+      }
+      return items;
+    };
+
+    if (eyebrow) {
+      eyebrow.textContent = hasGoals
+        ? `${year} Yearly Goals · ${yg.length} active`
+        : `${year} Yearly Goals · Not set yet`;
     }
-    if (barEl) barEl.setAttribute('aria-valuenow', String(goalPctVal));
-    if (barFillEl) {
-      barFillEl.style.animation = 'none';
-      barFillEl.style.width = `${goalPctVal}%`;
-    }
-    if (milestonesWrap) {
-      const frag = document.createDocumentFragment();
-      g.milestones.forEach((m) => {
-        const mPct = m.done ? 100 : m.pct;
-        frag.appendChild(
-          el('button', {
-            type: 'button',
-            className: `home-goal-pill${m.done ? ' is-done' : ''}`,
-            onclick: () => switchView('view-goals')
-          }, [
-            el('i', { className: `tick${m.done ? ' is-done' : ''}`, 'aria-hidden': 'true' }, m.done ? svgUse('#i-check') : null),
-            el('span', { className: 'home-goal-pill-name', textContent: m.title }),
-            el('span', { className: 'home-goal-pill-pct', textContent: `${mPct}%` })
-          ])
-        );
-      });
-      milestonesWrap.replaceChildren(frag);
-    }
+
+    const frag = document.createDocumentFragment();
+    buildHalf(false).forEach((node) => frag.appendChild(node));
+    buildHalf(true).forEach((node) => frag.appendChild(node));
+    track.replaceChildren(frag);
+    track.style.animationDuration = hasGoals ? `${Math.max(18, yg.length * 7)}s` : '26s';
   }
 
   function openPriorityModal(priorityId = null) {
@@ -1065,13 +1140,27 @@
       });
     }
 
+    if (Array.isArray(state.goals.yearlyGoals)) {
+      state.goals.yearlyGoals.forEach((yg) => {
+        if (!q || yg.title.toLowerCase().includes(q) || (yg.category || '').toLowerCase().includes(q)) {
+          matches.push({
+            type: 'Yearly Goal',
+            dateKey: null,
+            title: yg.title,
+            meta: `Yearly Goal · ${yg.category}${yg.target ? ` · ${yg.target}` : ''}`,
+            targetView: 'view-goals'
+          });
+        }
+      });
+    }
+
     state.goals.milestones.forEach((m) => {
       if (!q || m.title.toLowerCase().includes(q)) {
         matches.push({
           type: 'Milestone',
           dateKey: null,
           title: m.title,
-          meta: `Yearly Goal · ${m.pct}%`,
+          meta: `Evaluation Milestone · ${m.pct}%`,
           targetView: 'view-goals'
         });
       }
@@ -1539,7 +1628,7 @@
       aiMic.classList.remove('is-listening');
       aiMic.setAttribute('aria-pressed', 'false');
     }
-    if (aiInput) aiInput.placeholder = 'Dump your raw thoughts, meetings, or priorities…';
+    if (aiInput) aiInput.placeholder = 'Tell Stratum AI about your day — paste raw thoughts or tap the mic to talk.';
     const statusNode = $('#liveVoiceStatus', live);
     if (statusNode && /^(Listening|Still listening)/i.test(statusNode.textContent.trim())) {
       setVoiceStatus('');
@@ -2390,9 +2479,11 @@
     if (aiInput) aiInput.value = '';
 
     state.isGenerating = true;
+    const genSpan = aiGenerate ? $('span', aiGenerate) : null;
     if (aiGenerate) {
       aiGenerate.disabled = true;
       aiGenerate.setAttribute('aria-busy', 'true');
+      if (genSpan) genSpan.textContent = 'Generating…';
     }
     if (draftList) draftList.classList.add('is-refreshing');
     renderLiveChatThread();
@@ -2421,6 +2512,7 @@
       if (aiGenerate) {
         aiGenerate.disabled = false;
         aiGenerate.removeAttribute('aria-busy');
+        if (genSpan) genSpan.textContent = 'Generate Plan';
       }
     }
   }
@@ -3054,7 +3146,7 @@
     const goalRemaining = $('#goalRemaining', goalsScreen);
 
     if (yearPill) yearPill.textContent = String(g.year);
-    if (goalTitle) goalTitle.textContent = g.title;
+    if (goalTitle) goalTitle.textContent = getPrimaryGoalTitle();
     if (goalPct) {
       goalPct.setAttribute('aria-label', `${pct} percent complete`);
       goalPct.replaceChildren(document.createTextNode(String(pct)), el('span', { textContent: '%' }));
@@ -3358,14 +3450,21 @@
     if (!listEl) return;
 
     const g = state.goals;
+    const primaryTitle = getPrimaryGoalTitle();
+    const yg = Array.isArray(g.yearlyGoals) ? g.yearlyGoals : [];
     const suggestions = [];
     const nextMilestone = g.milestones.find((m) => !m.done);
     const nextSprint = g.sprints.find((s) => !s.done);
     const readyTask = g.todayTasks.find((t) => t.checked);
 
+    if (yg.length === 0) {
+      suggestions.push(
+        'Tap "Manage Goals" above to add your personal 2027 goals — they will automatically scroll live on your Home dashboard.'
+      );
+    }
     if (nextMilestone) {
       suggestions.push(
-        `Focus on "${nextMilestone.title}" (${nextMilestone.pct}%) — block two 45-min focus sessions this week to keep ${g.title} ahead of schedule.`
+        `Focus on "${nextMilestone.title}" (${nextMilestone.pct}%) — block two 45-min focus sessions this week to keep "${primaryTitle}" ahead of schedule.`
       );
     }
     if (nextSprint) {
@@ -3374,14 +3473,14 @@
         `Complete the remaining ${rem} step${rem === 1 ? '' : 's'} in "${nextSprint.title}" to push yearly momentum past ${Math.min(100, currentPct + 12)}%.`
       );
     }
-    if (readyTask) {
+    if (readyTask && suggestions.length < 3) {
       suggestions.push(
         `Push "${readyTask.title}" onto today's timeline so daily progress compounds directly into this month's milestone.`
       );
     }
     if (suggestions.length === 0) {
       suggestions.push(
-        `All current milestones for ${g.title} are complete! Open Stratum AI to draft your next sprint and keep momentum high.`
+        `All current milestones for "${primaryTitle}" are complete! Open Stratum AI to draft your next sprint and keep momentum high.`
       );
     }
 
@@ -3558,10 +3657,408 @@
     return list;
   }
 
+  /* ---------- Yearly Goals Manager Modal ---------- */
+
+  const yearlyGoalsModal = $('#yearlyGoalsModal');
+
+  function getPrimaryGoalTitle() {
+    const yg = Array.isArray(state.goals.yearlyGoals) ? state.goals.yearlyGoals : [];
+    const active = yg.find((item) => !item.done) || yg[0];
+    return active ? active.title : state.goals.title;
+  }
+
+  function renderYearlyGoalsModalList() {
+    if (!yearlyGoalsModal) return;
+    const listEl = $('#yearlyGoalsList', yearlyGoalsModal);
+    const countLabel = $('#yearlyGoalsCountLabel', yearlyGoalsModal);
+    const yg = Array.isArray(state.goals.yearlyGoals) ? state.goals.yearlyGoals : [];
+    if (countLabel) countLabel.textContent = `${yg.length} set`;
+    if (!listEl) return;
+
+    if (yg.length === 0) {
+      listEl.replaceChildren(
+        el('div', {
+          className: 'yg-empty',
+          textContent: 'No yearly goals added yet. Add your first goal above — it will scroll live on your Home tracker.'
+        })
+      );
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    yg.forEach((goal) => {
+      const catSlug = normalizeCategory(goal.category).toLowerCase();
+      const checkBtn = el('button', {
+        type: 'button',
+        className: 'yg-item-check',
+        'aria-label': goal.done ? `Mark ${goal.title} active` : `Mark ${goal.title} complete`,
+        'aria-pressed': String(Boolean(goal.done)),
+        onclick: () => {
+          goal.done = !goal.done;
+          saveGoalsState();
+          renderYearlyGoalsModalList();
+          renderAll();
+        }
+      }, svgUse('#i-check'));
+
+      const delBtn = el('button', {
+        type: 'button',
+        className: 'yg-item-del',
+        'aria-label': `Delete yearly goal ${goal.title}`,
+        onclick: () => {
+          state.goals.yearlyGoals = state.goals.yearlyGoals.filter((item) => item.id !== goal.id);
+          saveGoalsState();
+          renderYearlyGoalsModalList();
+          renderAll();
+          showToast('Yearly goal removed.');
+        }
+      }, svgUse('#i-trash'));
+
+      frag.appendChild(
+        el('div', { className: `yg-item ${catSlug}${goal.done ? ' is-done' : ''}` }, [
+          checkBtn,
+          el('div', { className: 'yg-item-copy' }, [
+            el('div', { className: 'yg-item-title', textContent: goal.title }),
+            el('div', { className: 'yg-item-meta' }, [
+              el('i', { className: 'cat-dot' }),
+              el('span', { textContent: goal.category }),
+              goal.target ? el('span', { textContent: `· ${goal.target}` }) : null
+            ])
+          ]),
+          delBtn
+        ])
+      );
+    });
+    listEl.replaceChildren(frag);
+  }
+
+  function openYearlyGoalsModal() {
+    if (!yearlyGoalsModal) return;
+    const errEl = $('#yearlyGoalFormError', yearlyGoalsModal);
+    const titleIn = $('#yearlyGoalTitleInput', yearlyGoalsModal);
+    const targetIn = $('#yearlyGoalTargetInput', yearlyGoalsModal);
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+    if (titleIn) titleIn.value = '';
+    if (targetIn) targetIn.value = '';
+    renderYearlyGoalsModalList();
+    openInPhoneModal(yearlyGoalsModal, titleIn);
+  }
+
+  function handleAddYearlyGoal(event) {
+    event.preventDefault();
+    if (!yearlyGoalsModal) return;
+    const titleIn = $('#yearlyGoalTitleInput', yearlyGoalsModal);
+    const catIn = $('#yearlyGoalCatInput', yearlyGoalsModal);
+    const targetIn = $('#yearlyGoalTargetInput', yearlyGoalsModal);
+    const errEl = $('#yearlyGoalFormError', yearlyGoalsModal);
+
+    const title = titleIn ? titleIn.value.trim().slice(0, 100) : '';
+    const category = normalizeCategory(catIn ? catIn.value : 'Work');
+    const target = targetIn ? targetIn.value.trim().slice(0, 32) : '';
+
+    if (!title) {
+      if (errEl) {
+        errEl.textContent = 'Please enter a yearly goal.';
+        errEl.hidden = false;
+      }
+      if (titleIn) titleIn.focus();
+      return;
+    }
+
+    if (!Array.isArray(state.goals.yearlyGoals)) state.goals.yearlyGoals = [];
+    const exists = state.goals.yearlyGoals.some((g) => g.title.toLowerCase() === title.toLowerCase());
+    if (exists) {
+      if (errEl) {
+        errEl.textContent = 'That yearly goal is already on your list.';
+        errEl.hidden = false;
+      }
+      if (titleIn) titleIn.focus();
+      return;
+    }
+
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+
+    state.goals.yearlyGoals.push({
+      id: makeId('yg'),
+      title,
+      category,
+      target,
+      done: false
+    });
+    saveGoalsState();
+    if (titleIn) titleIn.value = '';
+    if (targetIn) targetIn.value = '';
+    renderYearlyGoalsModalList();
+    renderAll();
+    showToast('Yearly goal added to live tracker.');
+    if (titleIn) titleIn.focus();
+  }
+
+  /* ---------- 100% Offline On-Device Alert Engine & Dynamic-Island Top Pill ---------- */
+
+  let activeAlertContext = null;
+  let alertAutoHideTimer = null;
+  let alertSnoozeTimer = null;
+  const firedAlerts = new Set();
+
+  function formatTime12FromHHMM(hhmm) {
+    if (!TIME_RE.test(hhmm || '')) return hhmm || '';
+    const [h, m] = hhmm.split(':').map(Number);
+    return format12Hour(h, m);
+  }
+
+  function playSynthesizedTone(kind = 'nudge') {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = kind === 'alarm'
+        ? [
+            { freq: 587.33, start: 0, dur: 0.16 },
+            { freq: 880, start: 0.18, dur: 0.2 },
+            { freq: 587.33, start: 0.44, dur: 0.16 },
+            { freq: 880, start: 0.62, dur: 0.26 }
+          ]
+        : [
+            { freq: 523.25, start: 0, dur: 0.14 },
+            { freq: 659.25, start: 0.16, dur: 0.22 }
+          ];
+      notes.forEach(({ freq, start, dur }) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = kind === 'alarm' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.001, now + start);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + start + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      });
+      window.setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 1200);
+    } catch {
+      // Ignore Web Audio errors when autoplay is blocked before interaction.
+    }
+  }
+
+  function speakOfflineReminder(text) {
+    if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const localEn = voices.find((v) => v.localService && /^en/i.test(v.lang));
+      const localAny = voices.find((v) => v.localService);
+      if (localEn || localAny) utter.voice = localEn || localAny;
+      utter.rate = 1.0;
+      utter.pitch = 1.0;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Ignore speech synthesis errors on restricted environments.
+    }
+  }
+
+  function deliverOfflineAlertMedia({ title, badge, isStart }) {
+    const mode = state.settings.reminders.alertMode || 'both';
+    if (typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(isStart ? [200, 90, 200, 90, 260] : [140, 80, 140]);
+      } catch {
+        // Ignore vibrate restrictions.
+      }
+    }
+    const spokenText = isStart
+      ? `Time for ${title}.`
+      : `${badge}. Up next: ${title}.`;
+
+    if (mode === 'alarm') {
+      playSynthesizedTone(isStart ? 'alarm' : 'nudge');
+    } else if (mode === 'voice') {
+      speakOfflineReminder(spokenText);
+    } else if (mode === 'both') {
+      playSynthesizedTone(isStart ? 'alarm' : 'nudge');
+      window.setTimeout(() => speakOfflineReminder(spokenText), 420);
+    }
+
+    if (typeof Notification === 'function' && Notification.permission === 'granted') {
+      try {
+        new Notification(badge, { body: title, tag: 'stratum-alert' });
+      } catch {
+        // Ignore Notification errors inside restricted contexts.
+      }
+    }
+  }
+
+  function dismissAlertIsland() {
+    const island = $('#alertIsland');
+    if (!island) return;
+    clearTimeout(alertAutoHideTimer);
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore.
+      }
+    }
+    island.classList.remove('is-visible');
+    window.setTimeout(() => {
+      if (!island.classList.contains('is-visible')) {
+        island.hidden = true;
+      }
+    }, 260);
+    activeAlertContext = null;
+  }
+
+  function triggerAlertIsland({ taskId = null, title, badge, timeText, isStart = true }) {
+    const island = $('#alertIsland');
+    if (!island) return;
+    activeAlertContext = { taskId, title, badge, timeText, isStart };
+
+    const badgeEl = $('#alertIslandBadge', island);
+    const timeEl = $('#alertIslandTime', island);
+    const titleEl = $('#alertIslandTitle', island);
+    if (badgeEl) badgeEl.textContent = badge;
+    if (timeEl) timeEl.textContent = timeText || '';
+    if (titleEl) titleEl.textContent = title;
+
+    clearTimeout(alertAutoHideTimer);
+    island.hidden = false;
+    requestAnimationFrame(() => island.classList.add('is-visible'));
+
+    deliverOfflineAlertMedia({ title, badge, isStart });
+
+    alertAutoHideTimer = window.setTimeout(() => {
+      dismissAlertIsland();
+    }, 18000);
+  }
+
+  function handleAlertDone() {
+    const ctx = activeAlertContext;
+    if (ctx && ctx.taskId) {
+      const todayKey = toLocalDateKey(new Date());
+      const day = getDayBucket(todayKey, false);
+      const task = day.tasks.find((t) => t.id === ctx.taskId);
+      if (task && !task.done) {
+        task.done = true;
+        saveData();
+        renderAll();
+      }
+    }
+    dismissAlertIsland();
+    showToast('Marked done.');
+  }
+
+  function handleAlertSnooze() {
+    const ctx = activeAlertContext ? { ...activeAlertContext } : null;
+    dismissAlertIsland();
+    if (!ctx) return;
+    clearTimeout(alertSnoozeTimer);
+    alertSnoozeTimer = window.setTimeout(() => {
+      triggerAlertIsland({
+        ...ctx,
+        badge: 'Snoozed reminder'
+      });
+    }, 5 * 60 * 1000);
+    showToast('Snoozed for 5 minutes.');
+  }
+
+  function checkScheduledAlerts() {
+    const now = new Date();
+    const todayKey = toLocalDateKey(now);
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const rem = state.settings.reminders;
+
+    // 1. Morning Plan Ready reminder
+    if (rem.planReady && TIME_RE.test(rem.planReadyTime || '')) {
+      const targetMin = timeToMinutes(rem.planReadyTime);
+      const sig = `${todayKey}|planReady|${rem.planReadyTime}`;
+      if (nowMinutes === targetMin && !firedAlerts.has(sig)) {
+        firedAlerts.add(sig);
+        triggerAlertIsland({
+          taskId: null,
+          title: 'Your daily plan is ready — review your Top 3 Priorities',
+          badge: 'Morning plan',
+          timeText: formatTime12FromHHMM(rem.planReadyTime),
+          isStart: false
+        });
+        return;
+      }
+    }
+
+    // 2. Evening Reset reminder
+    if (rem.eveningReset && TIME_RE.test(rem.eveningTime || '')) {
+      const targetMin = timeToMinutes(rem.eveningTime);
+      const sig = `${todayKey}|eveningReset|${rem.eveningTime}`;
+      if (nowMinutes === targetMin && !firedAlerts.has(sig)) {
+        firedAlerts.add(sig);
+        triggerAlertIsland({
+          taskId: null,
+          title: 'Evening reset — wrap up today & carry over unfinished blocks',
+          badge: 'Evening reset',
+          timeText: formatTime12FromHHMM(rem.eveningTime),
+          isStart: false
+        });
+        return;
+      }
+    }
+
+    // 3. Today's scheduled task nudges & start-time alerts
+    const day = getDayBucket(todayKey, false);
+    if (!day.tasks || day.tasks.length === 0) return;
+
+    const nudgeMins = Number(rem.nudgeMinutes) || 0;
+    for (const task of day.tasks) {
+      if (task.done) continue;
+      const startMin = timeToMinutes(task.startTime);
+
+      if (nudgeMins > 0 && nowMinutes === startMin - nudgeMins) {
+        const sig = `${todayKey}|nudge|${task.id}|${nudgeMins}`;
+        if (!firedAlerts.has(sig)) {
+          firedAlerts.add(sig);
+          triggerAlertIsland({
+            taskId: task.id,
+            title: task.title,
+            badge: `In ${nudgeMins} min`,
+            timeText: formatTime12FromHHMM(task.startTime),
+            isStart: false
+          });
+          return;
+        }
+      }
+
+      if (rem.startAlert && nowMinutes === startMin) {
+        const sig = `${todayKey}|start|${task.id}`;
+        if (!firedAlerts.has(sig)) {
+          firedAlerts.add(sig);
+          triggerAlertIsland({
+            taskId: task.id,
+            title: task.title,
+            badge: 'Starting now',
+            timeText: formatTime12FromHHMM(task.startTime),
+            isStart: true
+          });
+          return;
+        }
+      }
+    }
+  }
+
   function renderProfile() {
     if (!profile) return;
     const acctName = $('#acctName', profile);
     const acctSub = $('#acctSub', profile);
+    const goalsCountEl = $('#profileGoalsCount', profile);
+    const analyticsVal = $('#profileAnalyticsVal', profile);
     const achieveVal = $('#profileAchieveVal', profile);
 
     if (acctName) acctName.textContent = state.settings.userName;
@@ -3570,7 +4067,18 @@
       acctSub.textContent = `${email} · Personal`;
     }
 
+    const yg = Array.isArray(state.goals.yearlyGoals) ? state.goals.yearlyGoals : [];
+    if (goalsCountEl) {
+      goalsCountEl.textContent = yg.length > 0
+        ? `${yg.length} goal${yg.length === 1 ? '' : 's'}`
+        : 'Add goals';
+    }
+
     const stats = computeAnalytics();
+    if (analyticsVal) {
+      analyticsVal.textContent = stats.weekTotal > 0 ? `${stats.weekPct}% this week` : 'This week';
+    }
+
     const achievements = computeAchievements();
     const unlockedCount = achievements.filter((a) => a.unlocked).length;
     if (achieveVal) {
@@ -3580,42 +4088,87 @@
     }
   }
 
+  function formatShortDob(iso) {
+    const d = parseISODate(iso);
+    if (!d) return '';
+    return `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
+  }
+
   function renderSettings() {
     if (!settingsScreen) return;
-    const settingsNameVal = $('#settingsNameVal', settingsScreen);
+    const summaryEl = $('#settingsProfileSummary', settingsScreen);
     const syncMeta = $('#syncMeta', settingsScreen);
-    const spacingText = $('#spacingText', settingsScreen);
-    const frameworkText = $('#settingsFrameworkText', settingsScreen);
 
-    if (settingsNameVal) settingsNameVal.textContent = state.settings.userName;
+    if (summaryEl) {
+      const parts = [state.settings.userName];
+      const shortDob = formatShortDob(state.settings.dob);
+      if (shortDob) parts.push(`Born ${shortDob}`);
+      if (state.settings.focusWindow) parts.push(`${state.settings.focusWindow} focus`);
+      summaryEl.textContent = parts.join(' · ');
+    }
+
     if (syncMeta) {
       syncMeta.textContent = state.settings.lastBackupAt
         ? `Last backed up: ${state.settings.lastBackupAt}`
         : 'Saved locally · Export anytime';
     }
-    if (spacingText) {
-      spacingText.replaceChildren(
-        document.createTextNode('Timeline spacing: '),
-        el('b', { textContent: state.settings.timelineSpacing })
-      );
-    }
-    if (frameworkText) {
-      frameworkText.replaceChildren(
-        document.createTextNode('Planning style: '),
-        el('b', { textContent: FRAMEWORK_LABELS[state.settings.framework] || '12-Week Year' })
-      );
+
+    // Timeline spacing segmented buttons
+    $$('.spacing-seg button[data-spacing]', settingsScreen).forEach((btn) => {
+      const active = btn.dataset.spacing === state.settings.timelineSpacing;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    // Default planning framework pills
+    $$('[data-pref-fw]', settingsScreen).forEach((btn) => {
+      const active = btn.dataset.prefFw === state.settings.framework;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    // Pre-task nudge buffer pills (0 / 5 / 10 / 15)
+    const nudgeMins = Number(state.settings.reminders.nudgeMinutes) || 0;
+    $$('[data-nudge-min]', settingsScreen).forEach((btn) => {
+      const active = Number(btn.dataset.nudgeMin) === nudgeMins;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    // Alert delivery mode pills
+    const alertMode = state.settings.reminders.alertMode || 'both';
+    $$('[data-alert-mode]', settingsScreen).forEach((btn) => {
+      const active = btn.dataset.alertMode === alertMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const alertModeGroup = $('#alertModeGroup', settingsScreen);
+    if (alertModeGroup) {
+      alertModeGroup.classList.toggle('is-dimmed', nudgeMins === 0 && !state.settings.reminders.startAlert);
     }
 
-    // Sync reminder switches on Settings page
+    // Reminder switches & editable time pickers
     const syncSwitch = (id, on) => {
       const btn = $(id, settingsScreen);
       if (!btn) return;
       btn.classList.toggle('is-on', on);
       btn.setAttribute('aria-checked', String(on));
     };
+    syncSwitch('#remStartAlert', state.settings.reminders.startAlert);
     syncSwitch('#remPlanReady', state.settings.reminders.planReady);
-    syncSwitch('#remNudges', state.settings.reminders.nudges);
     syncSwitch('#remEvening', state.settings.reminders.eveningReset);
+
+    const planReadyTimeIn = $('#remPlanReadyTime', settingsScreen);
+    if (planReadyTimeIn) {
+      planReadyTimeIn.value = state.settings.reminders.planReadyTime || '07:30';
+      planReadyTimeIn.disabled = !state.settings.reminders.planReady;
+    }
+    const eveningTimeIn = $('#remEveningTime', settingsScreen);
+    if (eveningTimeIn) {
+      eveningTimeIn.value = state.settings.reminders.eveningTime || '21:30';
+      eveningTimeIn.disabled = !state.settings.reminders.eveningReset;
+    }
   }
 
   function openAnalyticsModal() {
@@ -3707,7 +4260,7 @@
 
   /* ---------- JSON Backup Export & Import (v1 compatible) ---------- */
 
-  function handleExportJson(triggerButton = null) {
+  function handleExportJson() {
     const now = new Date();
     const backup = {
       app: 'ai-daily-planner',
@@ -3735,20 +4288,6 @@
     saveSettings();
     renderProfile();
     renderSettings();
-
-    if (triggerButton) {
-      const label = $('span', triggerButton);
-      const icon = $('use', triggerButton);
-      triggerButton.classList.add('is-done');
-      if (label) label.textContent = 'Backed up';
-      if (icon) icon.setAttribute('href', '#i-check');
-      window.setTimeout(() => {
-        triggerButton.classList.remove('is-done');
-        if (label) label.textContent = 'Back up now';
-        if (icon) icon.setAttribute('href', '#i-cloud');
-      }, 1700);
-    }
-
     showToast('Backup JSON file downloaded.');
   }
 
@@ -3770,7 +4309,7 @@
           `Import backup with ${dayCount} day${dayCount === 1 ? '' : 's'} of data? This will replace your current schedule data.`
         );
         if (!ok) {
-          showToast(profile, 'Import cancelled.');
+          showToast('Import cancelled.');
           return;
         }
         state.data = normalized;
@@ -3784,15 +4323,30 @@
           safeSetStorage(STORAGE_KEYS.model, state.model);
         }
         if (parsed.settings && typeof parsed.settings === 'object') {
+          const impRem = parsed.settings.reminders && typeof parsed.settings.reminders === 'object' ? parsed.settings.reminders : {};
+          const impNudge = [0, 5, 10, 15].includes(Number(impRem.nudgeMinutes))
+            ? Number(impRem.nudgeMinutes)
+            : (impRem.nudges === false ? 0 : state.settings.reminders.nudgeMinutes);
           state.settings = {
             ...state.settings,
             ...parsed.settings,
             userEmail: typeof parsed.settings.userEmail === 'string' && parsed.settings.userEmail.trim()
               ? parsed.settings.userEmail.trim().slice(0, 80)
               : state.settings.userEmail,
+            dob: typeof parsed.settings.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.settings.dob)
+              ? parsed.settings.dob
+              : state.settings.dob,
+            focusWindow: FOCUS_WINDOWS.includes(parsed.settings.focusWindow)
+              ? parsed.settings.focusWindow
+              : state.settings.focusWindow,
             reminders: {
-              ...state.settings.reminders,
-              ...(parsed.settings.reminders && typeof parsed.settings.reminders === 'object' ? parsed.settings.reminders : {})
+              planReady: impRem.planReady !== undefined ? Boolean(impRem.planReady) : state.settings.reminders.planReady,
+              planReadyTime: TIME_RE.test(impRem.planReadyTime || '') ? impRem.planReadyTime : state.settings.reminders.planReadyTime,
+              nudgeMinutes: impNudge,
+              startAlert: impRem.startAlert !== undefined ? Boolean(impRem.startAlert) : state.settings.reminders.startAlert,
+              alertMode: ALERT_MODE_LABELS[impRem.alertMode] ? impRem.alertMode : state.settings.reminders.alertMode,
+              eveningReset: impRem.eveningReset !== undefined ? Boolean(impRem.eveningReset) : state.settings.reminders.eveningReset,
+              eveningTime: TIME_RE.test(impRem.eveningTime || '') ? impRem.eveningTime : state.settings.reminders.eveningTime
             }
           };
           saveSettings();
@@ -3802,6 +4356,9 @@
           state.goals = {
             ...state.goals,
             ...parsed.goals,
+            yearlyGoals: Array.isArray(parsed.goals.yearlyGoals)
+              ? parsed.goals.yearlyGoals.map(normalizeYearlyGoal).filter(Boolean)
+              : state.goals.yearlyGoals,
             milestones: parsed.goals.milestones.map((m) => ({ ...m, title: migrateBrand(m.title) })),
             sprints: Array.isArray(parsed.goals.sprints)
               ? parsed.goals.sprints.map((s) => ({ ...s, title: migrateBrand(s.title) }))
@@ -3819,11 +4376,11 @@
         showToast(`Imported ${dayCount} day${dayCount === 1 ? '' : 's'} successfully.`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Invalid JSON backup file.';
-        showToast(profile, msg);
+        showToast(msg);
       }
     };
     reader.onerror = () => {
-      showToast(profile, 'Could not read the selected file.');
+      showToast('Could not read the selected file.');
     };
     reader.readAsText(file);
   }
@@ -4193,6 +4750,26 @@
       const prioAddBtn = $('#prioAddBtn', home);
       if (prioAddBtn) prioAddBtn.addEventListener('click', () => openPriorityModal(null));
 
+      const homeAddGoalsBtn = $('#homeAddGoalsBtn', home);
+      if (homeAddGoalsBtn) {
+        homeAddGoalsBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openYearlyGoalsModal();
+        });
+      }
+
+      const homeGoalsTicker = $('#homeGoalsTicker', home);
+      if (homeGoalsTicker) {
+        homeGoalsTicker.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          if (Array.isArray(state.goals.yearlyGoals) && state.goals.yearlyGoals.length > 0) {
+            switchView('view-goals');
+          } else {
+            openYearlyGoalsModal();
+          }
+        });
+      }
+
       const searchBtn = $('#homeSearchBtn', home);
       const searchInput = $('#homeSearchInput');
       if (searchBtn) {
@@ -4212,7 +4789,7 @@
       });
     }
 
-    // Shared Home modals (mounted on #appShell)
+    // Shared Home & Goals modals (mounted on #appShell)
     const priorityForm = $('#priorityForm');
     if (priorityForm) priorityForm.addEventListener('submit', handleSavePriority);
 
@@ -4227,6 +4804,9 @@
         }
       });
     }
+
+    const yearlyGoalForm = $('#yearlyGoalForm');
+    if (yearlyGoalForm) yearlyGoalForm.addEventListener('submit', handleAddYearlyGoal);
 
     const searchInput = $('#homeSearchInput');
     const searchForm = $('#homeSearchForm');
@@ -4306,7 +4886,7 @@
           showToast(
             nextSaved
               ? `Goals saved to ${state.goals.title}.`
-              : 'Removed from Yearly Goals.'
+              : 'Removed from Evaluation goals.'
           );
         });
       }
@@ -4383,7 +4963,7 @@
     // 04 · Future booking bottom sheet overlay
     initFutureBooking();
 
-    // 05 · Yearly goals events
+    // 05 · Evaluation (Yearly Goals Cascade) events
     if (goalsScreen) {
       $$('[data-acc]', goalsScreen).forEach((accordion) => {
         const head = $('.acc-head', accordion);
@@ -4397,6 +4977,9 @@
         });
       });
 
+      const evalManageBtn = $('#evalManageGoalsBtn', goalsScreen);
+      if (evalManageBtn) evalManageBtn.addEventListener('click', openYearlyGoalsModal);
+
       const pushBtn = $('#pushBtn', goalsScreen);
       if (pushBtn) pushBtn.addEventListener('click', handlePushGoalsToSchedule);
 
@@ -4404,9 +4987,10 @@
       if (goalsAiPlanBtn) {
         goalsAiPlanBtn.addEventListener('click', () => {
           const nextM = state.goals.milestones.find((m) => !m.done);
+          const activeGoalTitle = getPrimaryGoalTitle();
           const seed = nextM
-            ? `Help me make real progress on "${nextM.title}" for my yearly goal "${state.goals.title}" today.`
-            : `Help me plan focused blocks today to advance "${state.goals.title}".`;
+            ? `Help me make real progress on "${nextM.title}" for my yearly goal "${activeGoalTitle}" today.`
+            : `Help me plan focused blocks today to advance "${activeGoalTitle}".`;
           switchView('view-live-ai');
           const aiInputEl = $('#aiInput');
           if (aiInputEl) {
@@ -4422,8 +5006,12 @@
     const openProfileEdit = () => {
       const nameIn = $('#profileNameInput');
       const emailIn = $('#profileEmailInput');
+      const dobIn = $('#profileDobInput');
+      const focusIn = $('#profileFocusInput');
       if (nameIn) nameIn.value = state.settings.userName;
       if (emailIn) emailIn.value = state.settings.userEmail || DEFAULT_SETTINGS.userEmail;
+      if (dobIn) dobIn.value = state.settings.dob || '';
+      if (focusIn) focusIn.value = state.settings.focusWindow || 'Morning';
       openInPhoneModal(profileEditModal, nameIn);
     };
 
@@ -4431,6 +5019,12 @@
     if (profile) {
       const editBtn = $('#editProfileBtn', profile);
       if (editBtn) editBtn.addEventListener('click', openProfileEdit);
+
+      const openGoalsManagerBtn = $('#openGoalsManagerBtn', profile);
+      if (openGoalsManagerBtn) openGoalsManagerBtn.addEventListener('click', openYearlyGoalsModal);
+
+      const openAnalyticsBtn = $('#openAnalyticsBtn', profile);
+      if (openAnalyticsBtn) openAnalyticsBtn.addEventListener('click', openAnalyticsModal);
 
       const planModal = $('#planModal');
       const openUpgradeBtn = $('#openUpgradeBtn', profile);
@@ -4462,13 +5056,115 @@
       }
     }
 
-    // 07 · Dedicated Settings page events
+    // 07 · Dedicated Settings page events (real selectable controls)
     if (settingsScreen) {
       const settingsEditBtn = $('#settingsEditProfileBtn', settingsScreen);
       if (settingsEditBtn) settingsEditBtn.addEventListener('click', openProfileEdit);
 
-      const backupBtn = $('#backupBtn', settingsScreen);
-      if (backupBtn) backupBtn.addEventListener('click', () => handleExportJson(backupBtn));
+      // Timeline spacing segmented buttons (Airy / Compact)
+      $$('.spacing-seg button[data-spacing]', settingsScreen).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextSpacing = btn.dataset.spacing === 'Compact' ? 'Compact' : 'Airy';
+          state.settings.timelineSpacing = nextSpacing;
+          saveSettings();
+          renderSettings();
+          renderSchedule();
+          showToast(`Timeline spacing set to ${nextSpacing}.`);
+        });
+      });
+
+      // Default planning style pills
+      $$('[data-pref-fw]', settingsScreen).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fw = btn.dataset.prefFw;
+          if (!FRAMEWORK_HINTS[fw]) return;
+          state.settings.framework = fw;
+          saveSettings();
+          renderSettings();
+          renderLiveAI();
+          showToast(`Planning style set to ${FRAMEWORK_LABELS[fw]}.`);
+        });
+      });
+
+      // Pre-task nudge buffer pills (Off, 5m, 10m, 15m)
+      $$('[data-nudge-min]', settingsScreen).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mins = Number(btn.dataset.nudgeMin);
+          if (![0, 5, 10, 15].includes(mins)) return;
+          state.settings.reminders.nudgeMinutes = mins;
+          saveSettings();
+          renderSettings();
+          showToast(mins === 0 ? 'Pre-task nudge turned off.' : `Pre-task nudge set to ${mins} min before.`);
+        });
+      });
+
+      // Alert delivery mode pills (On-Device Voice, Alarm Tone, Voice + Alarm, Vibrate Only)
+      $$('[data-alert-mode]', settingsScreen).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.alertMode;
+          if (!ALERT_MODE_LABELS[mode]) return;
+          state.settings.reminders.alertMode = mode;
+          saveSettings();
+          renderSettings();
+          showToast(`Offline alerts set to ${ALERT_MODE_LABELS[mode]}.`);
+        });
+      });
+
+      // Reminder switches
+      const bindReminder = (id, key, label) => {
+        const sw = $(id, settingsScreen);
+        if (!sw) return;
+        switchHandlers.set(sw, (on) => {
+          state.settings.reminders[key] = on;
+          saveSettings();
+          renderSettings();
+          showToast(`${label} ${on ? 'enabled' : 'paused'}.`);
+        });
+      };
+      bindReminder('#remStartAlert', 'startAlert', 'Start-time alert');
+      bindReminder('#remPlanReady', 'planReady', 'Morning plan alert');
+      bindReminder('#remEvening', 'eveningReset', 'Evening reset');
+
+      // Editable morning & evening reminder time pickers
+      const planReadyTimeIn = $('#remPlanReadyTime', settingsScreen);
+      if (planReadyTimeIn) {
+        planReadyTimeIn.addEventListener('change', () => {
+          if (TIME_RE.test(planReadyTimeIn.value)) {
+            state.settings.reminders.planReadyTime = planReadyTimeIn.value;
+            saveSettings();
+            showToast(`Morning reminder updated to ${formatTime12FromHHMM(planReadyTimeIn.value)}.`);
+          }
+        });
+      }
+
+      const eveningTimeIn = $('#remEveningTime', settingsScreen);
+      if (eveningTimeIn) {
+        eveningTimeIn.addEventListener('change', () => {
+          if (TIME_RE.test(eveningTimeIn.value)) {
+            state.settings.reminders.eveningTime = eveningTimeIn.value;
+            saveSettings();
+            showToast(`Evening reset updated to ${formatTime12FromHHMM(eveningTimeIn.value)}.`);
+          }
+        });
+      }
+
+      // Test offline alert button
+      const testAlertBtn = $('#testAlertBtn', settingsScreen);
+      if (testAlertBtn) {
+        testAlertBtn.addEventListener('click', () => {
+          const today = getDayBucket(toLocalDateKey(new Date()), false);
+          const nextTask = today.tasks.find((t) => !t.done);
+          const mins = state.settings.reminders.nudgeMinutes;
+          const badge = mins > 0 ? `Nudge · In ${mins} min` : 'Starting now';
+          triggerAlertIsland({
+            taskId: nextTask ? nextTask.id : null,
+            title: nextTask ? nextTask.title : 'Deep work focus block',
+            badge,
+            timeText: nextTask ? formatTime12FromHHMM(nextTask.startTime) : format12Hour(new Date().getHours(), new Date().getMinutes()),
+            isStart: mins === 0
+          });
+        });
+      }
 
       const saveBackup = $('#saveBackup', settingsScreen);
       if (saveBackup) saveBackup.addEventListener('click', () => handleExportJson());
@@ -4480,45 +5176,6 @@
         importInput.addEventListener('change', handleImportFile);
       }
 
-      const spacingRow = $('#spacingRow', settingsScreen);
-      if (spacingRow) {
-        spacingRow.addEventListener('click', () => {
-          state.settings.timelineSpacing = state.settings.timelineSpacing === 'Airy' ? 'Compact' : 'Airy';
-          saveSettings();
-          renderSettings();
-          renderSchedule();
-          showToast(`Timeline spacing set to ${state.settings.timelineSpacing}.`);
-        });
-      }
-
-      const frameworkRow = $('#settingsFrameworkRow', settingsScreen);
-      if (frameworkRow) {
-        const fwOrder = ['freeform', 'okrs', '12week', 'timeblocking'];
-        frameworkRow.addEventListener('click', () => {
-          const curIdx = fwOrder.indexOf(state.settings.framework);
-          const nextFw = fwOrder[(curIdx + 1) % fwOrder.length];
-          state.settings.framework = nextFw;
-          saveSettings();
-          renderSettings();
-          renderLiveAI();
-          showToast(`Planning style set to ${FRAMEWORK_LABELS[nextFw]}.`);
-        });
-      }
-
-      // Reminder switches
-      const bindReminder = (id, key, label) => {
-        const sw = $(id, settingsScreen);
-        if (!sw) return;
-        switchHandlers.set(sw, (on) => {
-          state.settings.reminders[key] = on;
-          saveSettings();
-          showToast(`${label} ${on ? 'enabled' : 'paused'}.`);
-        });
-      };
-      bindReminder('#remPlanReady', 'planReady', 'Morning plan alert');
-      bindReminder('#remNudges', 'nudges', 'Time-block nudges');
-      bindReminder('#remEvening', 'eveningReset', 'Evening reset');
-
       const clearModal = $('#clearModal');
       const clearBtn = $('#clearData', settingsScreen);
       const clearCancel = $('#clearCancel');
@@ -4526,6 +5183,14 @@
         clearBtn.addEventListener('click', () => openInPhoneModal(clearModal, clearCancel));
       }
     }
+
+    // Dynamic-Island Alert Pill buttons
+    const alertDoneBtn = $('#alertDoneBtn');
+    const alertSnoozeBtn = $('#alertSnoozeBtn');
+    const alertDismissBtn = $('#alertDismissBtn');
+    if (alertDoneBtn) alertDoneBtn.addEventListener('click', handleAlertDone);
+    if (alertSnoozeBtn) alertSnoozeBtn.addEventListener('click', handleAlertSnooze);
+    if (alertDismissBtn) alertDismissBtn.addEventListener('click', dismissAlertIsland);
 
     const planNotifyBtn = $('#planNotifyBtn');
     const planModal = $('#planModal');
@@ -4543,10 +5208,16 @@
         e.preventDefault();
         const nameIn = $('#profileNameInput');
         const emailIn = $('#profileEmailInput');
+        const dobIn = $('#profileDobInput');
+        const focusIn = $('#profileFocusInput');
         const nextName = nameIn ? nameIn.value.trim().slice(0, 40) : '';
         const nextEmail = emailIn ? emailIn.value.trim().slice(0, 80) : '';
+        const nextDob = dobIn && /^\d{4}-\d{2}-\d{2}$/.test(dobIn.value) ? dobIn.value : '';
+        const nextFocus = focusIn && FOCUS_WINDOWS.includes(focusIn.value) ? focusIn.value : state.settings.focusWindow;
         if (nextName) state.settings.userName = nextName;
         if (nextEmail) state.settings.userEmail = nextEmail;
+        state.settings.dob = nextDob;
+        state.settings.focusWindow = nextFocus;
         saveSettings();
         closeInPhoneModal(profileEditModal);
         renderAll();
@@ -4633,6 +5304,11 @@
     window.setInterval(() => {
       renderSchedule();
     }, 60000);
+
+    // Offline local alert watcher (checks every 15s for pre-task nudges & start-time alerts)
+    window.setInterval(() => {
+      checkScheduledAlerts();
+    }, 15000);
 
     setupInstallPrompt();
     registerServiceWorker();
